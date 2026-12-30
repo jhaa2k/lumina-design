@@ -67,7 +67,7 @@ private val settingSpecs = listOf(
     SettingSpec("Library", "Show file extensions", listOf("On", "Off"), "Show filename extensions."),
     SettingSpec("Library", "Remember library tab", listOf("On", "Off"), "Restore the last selected library tab."),
     SettingSpec("History", "Maximum recent videos", listOf("10", "20", "50", "100"), "Limit recent video history."),
-    SettingSpec("History", "Clear history on exit", listOf("On", "Off"), "Clear recent history when leaving the app."),
+    SettingSpec("History", "Clear history on exit", listOf("Off", "On"), "Clear recent history when leaving the app."),
     SettingSpec("Notifications", "Playback notification", listOf("On", "Off"), "Show media controls in notification shade."),
     SettingSpec("Notifications", "Notification buttons", listOf("Play/Pause + Seek", "Play/Pause only"), "Choose notification playback actions."),
     SettingSpec("Notifications", "Show video title", listOf("On", "Off"), "Show current video title in notification."),
