@@ -86,6 +86,12 @@ private fun orientation(name: String) = when (name) {
     val showSeekButtons = remember { ctx.opt("Show rewind and forward") == "On" }
     val playerVolume = remember { (ctx.opt("Player volume").removeSuffix("%").toFloatOrNull() ?: 100f) / 100f }
     val notifyPlayback = remember { ctx.opt("Playback notification") != "Off" }
+    // Capture the saved checkpoint before creating ExoPlayer. Passing it to setMediaItem
+    // is more reliable than seeking before prepare(), especially for content:// videos.
+    val resumePosition = remember(uri) {
+        if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On")
+            prefs.getLong(uri.toString(), 0L).coerceAtLeast(0L) else 0L
+    }
     var speed by remember { mutableFloatStateOf(ctx.opt("Default speed").toFloat()) }
     var loop by remember { mutableStateOf(ctx.opt("Loop by default") == "On") }
     val exo = remember {
@@ -100,8 +106,7 @@ private fun orientation(name: String) = when (name) {
             if (subtitleLang != null) trackParams.setPreferredTextLanguage(subtitleLang)
             if (ctx.opt("Preferred subtitle language") == "None") trackParams.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             setTrackSelectionParameters(trackParams.build())
-            setMediaItem(MediaItem.fromUri(uri))
-            if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") seekTo(prefs.getLong(uri.toString(), 0L))
+            setMediaItem(MediaItem.fromUri(uri), resumePosition)
             setPlaybackSpeed(speed)
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             prepare()
@@ -141,9 +146,13 @@ private fun orientation(name: String) = when (name) {
         activity.requestedOrientation = orientation(ctx.opt("Orientation"))
         fun save() {
             if (ctx.opt("Private mode") == "On") return
-            val p = exo.currentPosition
+            // Never overwrite a valid checkpoint with the initial 0 ms while the
+            // decoder is preparing/rebuffering or after the player has gone idle.
+            if (exo.playbackState != Player.STATE_READY && exo.playbackState != Player.STATE_ENDED) return
             val id = uri.toString()
-            val duration = exo.duration.coerceAtLeast(0L)
+            val duration = exo.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
+            val rawPosition = exo.currentPosition.coerceAtLeast(0L)
+            val p = if (duration > 0L && rawPosition >= duration - 3000L) 0L else rawPosition
             val threshold = ctx.opt("Resume threshold").substringBefore(" ").toLongOrNull() ?: 0L
             val editor = prefs.edit()
                 .putString("last_uri", id)
@@ -151,7 +160,7 @@ private fun orientation(name: String) = when (name) {
                 .putLong("last_duration", duration)
                 .putLong("last_position", p)
             if (ctx.opt("Resume playback") == "On") {
-                editor.putLong(id, if (p >= threshold * 1000 && (duration == 0L || p < duration - 3000)) p else 0L)
+                editor.putLong(id, if (p >= threshold * 1000L) p else 0L)
             }
             val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull() ?: 20
             val oldRecent = prefs.getString("recent", "")?.replace("\\n", "\n")?.split("\n").orEmpty()
@@ -162,6 +171,14 @@ private fun orientation(name: String) = when (name) {
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
         val mediaListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // Re-assert the checkpoint once the source has a real timeline. Some
+                // content providers ignore the initial start position until READY.
+                if (playbackState == Player.STATE_READY && resumePosition > 0L && exo.isCurrentMediaItemSeekable && exo.currentPosition < resumePosition - 1500L) {
+                    exo.seekTo(resumePosition)
+                }
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
             }
         }
@@ -192,10 +209,10 @@ private fun orientation(name: String) = when (name) {
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
-            if (++checkpoint % 16 == 0 && ctx.opt("Private mode") != "On") {
-                val current = exo.currentPosition
-                val duration = exo.duration.coerceAtLeast(0L)
-                val savedPosition = if (duration > 0 && current >= duration - 3000L) 0L else current
+            if (++checkpoint % 16 == 0 && ctx.opt("Private mode") != "On" && (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)) {
+                val current = exo.currentPosition.coerceAtLeast(0L)
+                val duration = exo.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
+                val savedPosition = if (duration > 0L && current >= duration - 3000L) 0L else current
                 val edit = prefs.edit()
                     .putString("last_uri", uri.toString())
                     .putString("last_title", title)
