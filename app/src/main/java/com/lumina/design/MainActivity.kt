@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(play) }
     LaunchedEffect(Unit) { ask.launch(permission) }
     LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
-    val recent = remember(videos, refresh) { ctx.history().getString("recent", "")!!.split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
+    val recent = remember(videos, refresh) { ctx.history().getString("recent", "")!!.replace("\\n", "\n").split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
     val sorted = remember(videos, tab) {
         val result = when (ctx.opt("Sort by")) {
             "Name" -> videos.sortedBy { it.name.lowercase() }
