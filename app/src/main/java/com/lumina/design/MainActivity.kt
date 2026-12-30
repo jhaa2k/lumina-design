@@ -87,12 +87,13 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(Unit) { ask.launch(permission) }
     LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
     val recent = remember(videos, refresh) { ctx.history().getString("recent", "")!!.replace("\\n", "\n").split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
-    val sorted = remember(videos, tab) {
+    val libraryVideos = remember(videos) { if (ctx.opt("Show hidden folders") == "On") videos else videos.filterNot { it.folder.startsWith(".") || it.name.startsWith(".") } }
+    val sorted = remember(libraryVideos, tab) {
         val result = when (ctx.opt("Sort by")) {
-            "Name" -> videos.sortedBy { it.name.lowercase() }
-            "Duration" -> videos.sortedByDescending { it.duration }
-            "Folder" -> videos.sortedBy { it.folder.lowercase() }
-            else -> videos.sortedByDescending { it.added }
+            "Name" -> libraryVideos.sortedBy { it.name.lowercase() }
+            "Duration" -> libraryVideos.sortedByDescending { it.duration }
+            "Folder" -> libraryVideos.sortedBy { it.folder.lowercase() }
+            else -> libraryVideos.sortedByDescending { it.added }
         }
         if (ctx.opt("Sort order") == "Ascending") result.reversed() else result
     }
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
                         val inside = folder
                         if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
                         if (mode == "Folders" && inside == null && query.isBlank()) {
-                            items(videos.groupBy { it.folder }.toList()) { (name, list) -> Line(Icons.Outlined.Folder, name, "${list.size} videos") { folder = name } }
+                            items(libraryVideos.groupBy { it.folder }.toList()) { (name, list) -> Line(Icons.Outlined.Folder, name, "${list.size} videos") { folder = name } }
                         } else {
                             val source = if (mode == "Recent") recent else sorted
                             items(source.filter { (inside == null || it.folder == inside) && it.name.contains(query, true) }) { VideoRow(it, play) }
