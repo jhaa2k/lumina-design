@@ -134,6 +134,7 @@ fun applyAccent(name: String) {
             Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
         }
     }
+    if (showEqualizer) AudioEqualizerDialog { showEqualizer = false }
 }
 
 @Composable fun SettingsTab(onClear: () -> Unit, onEqualizer: () -> Unit = {}) {
@@ -141,6 +142,7 @@ fun applyAccent(name: String) {
     var search by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf("Appearance") }
     var refresh by remember { mutableIntStateOf(0) }
+    var showEqualizer by remember { mutableStateOf(false) }
     val categories = settingSpecs.groupBy { it.category }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
@@ -208,6 +210,10 @@ fun applyAccent(name: String) {
                     }
                 }
             }
+        }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Audio tools", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Line(Icons.Outlined.Equalizer, "Audio equalizer", "5-band sound tuning, bass boost and virtualizer") { showEqualizer = true }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Storage & maintenance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
