@@ -9,11 +9,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 private val eqLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 private val eqKeys = (0..9).map { "eq_band_$it" }
@@ -62,57 +65,94 @@ class AudioEffectsController(context: Context, sessionId: Int) {
 
 @Composable fun AudioEqualizerDialog(onDismiss: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var revision by remember { mutableIntStateOf(0) }
-    val prefs = ctx.settings()
-    AlertDialog(
+    val prefs = remember { ctx.settings() }
+    var bandValues by remember { mutableStateOf(eqKeys.map { prefs.getInt(it, 0).toFloat() }) }
+    var bass by remember { mutableFloatStateOf(prefs.getInt("eq_bass", 40).toFloat()) }
+    var virtual by remember { mutableFloatStateOf(prefs.getInt("eq_virtual", 30).toFloat()) }
+    var loudness by remember { mutableFloatStateOf(prefs.getInt("eq_loudness", 25).toFloat()) }
+    var preset by remember { mutableStateOf(prefs.getString("eq_preset", "Custom") ?: "Custom") }
+
+    fun saveBands(values: List<Float>, name: String) {
+        bandValues = values
+        prefs.edit().apply {
+            values.forEachIndexed { i, value -> putInt(eqKeys[i], value.toInt()) }
+            putString("eq_preset", name)
+            apply()
+        }
+        preset = name
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = Card,
-        title = { Text("Equaliser") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 680.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = Card,
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column {
+                        Text("Equaliser", style = MaterialTheme.typography.titleLarge)
+                        Text("Fine-tune your video audio", color = Muted, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = onDismiss) { Text("Done", color = Lime) }
+                }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     eqPresets.forEach { (name, values) ->
-                        val selected = eqKeys.indices.all { prefs.getInt(eqKeys[it], 0) == values[it] }
-                        FilterChip(selected, onClick = {
-                            eqKeys.forEachIndexed { i, key -> prefs.edit().putInt(key, values[i]).apply() }
-                            prefs.edit().putString("eq_preset", name).apply()
-                            revision++
-                        }, label = { Text(name, fontSize = 10.sp) })
+                        FilterChip(
+                            selected = preset == name,
+                            onClick = { saveBands(values.map { it.toFloat() }, name) },
+                            label = { Text(name, fontSize = 10.sp) }
+                        )
                     }
                 }
-                Text("10-band equaliser · dB", color = Muted, fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("10-band equaliser", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text("dB", color = Muted, fontSize = 10.sp)
+                }
                 eqLabels.forEachIndexed { i, label ->
-                    var value by remember(revision, i) { mutableFloatStateOf(prefs.getInt(eqKeys[i], 0).toFloat()) }
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("$label Hz", fontSize = 11.sp)
-                            Text(if (value > 0) "+${value.toInt()} dB" else "${value.toInt()} dB", color = Lime, fontSize = 10.sp)
+                            val value = bandValues[i].toInt()
+                            Text(if (value > 0) "+$value dB" else "$value dB", color = Lime, fontSize = 10.sp)
                         }
-                        Slider(value, { value = it; prefs.edit().putInt(eqKeys[i], it.toInt()).putString("eq_preset", "Custom").apply(); revision++ }, valueRange = -15f..15f)
+                        Slider(
+                            value = bandValues[i],
+                            onValueChange = { v ->
+                                val next = bandValues.toMutableList().also { it[i] = v }
+                                bandValues = next
+                                preset = "Custom"
+                                prefs.edit().putInt(eqKeys[i], v.toInt()).putString("eq_preset", "Custom").apply()
+                            },
+                            valueRange = -15f..15f
+                        )
                     }
                 }
-                var bass by remember(revision) { mutableFloatStateOf(prefs.getInt("eq_bass", 40).toFloat()) }
-                var virtual by remember(revision) { mutableFloatStateOf(prefs.getInt("eq_virtual", 30).toFloat()) }
-                var loudness by remember(revision) { mutableFloatStateOf(prefs.getInt("eq_loudness", 25).toFloat()) }
+                HorizontalDivider(color = Muted.copy(alpha = .25f))
+                Text("Audio enhancements", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 Text("Bass boost  ${bass.toInt()}%", fontSize = 11.sp)
-                Slider(bass, { bass = it; prefs.edit().putInt("eq_bass", it.toInt()).apply(); revision++ }, valueRange = 0f..100f)
+                Slider(bass, { bass = it; prefs.edit().putInt("eq_bass", it.toInt()).apply() }, valueRange = 0f..100f)
                 Text("Virtualiser  ${virtual.toInt()}%", fontSize = 11.sp)
-                Slider(virtual, { virtual = it; prefs.edit().putInt("eq_virtual", it.toInt()).apply(); revision++ }, valueRange = 0f..100f)
+                Slider(virtual, { virtual = it; prefs.edit().putInt("eq_virtual", it.toInt()).apply() }, valueRange = 0f..100f)
                 Text("Loudness  ${loudness.toInt()}%", fontSize = 11.sp)
-                Slider(loudness, { loudness = it; prefs.edit().putInt("eq_loudness", it.toInt()).apply(); revision++ }, valueRange = 0f..100f)
-                Text("Available audio effects depend on your device. Changes apply when the next video starts.", color = Muted, fontSize = 9.sp)
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = {
-                    eqKeys.forEach { prefs.edit().putInt(it, 0).apply() }
-                    prefs.edit().putInt("eq_bass", 0).putInt("eq_virtual", 0).putInt("eq_loudness", 0).putString("eq_preset", "Flat").apply()
-                    revision++
-                }) { Text("Reset") }
-                TextButton(onClick = onDismiss) { Text("Done", color = Lime) }
+                Slider(loudness, { loudness = it; prefs.edit().putInt("eq_loudness", it.toInt()).apply() }, valueRange = 0f..100f)
+                Text("Available bands and effects depend on the phone's audio hardware.", color = Muted, fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = {
+                        saveBands(List(10) { 0f }, "Flat")
+                        bass = 0f; virtual = 0f; loudness = 0f
+                        prefs.edit().putInt("eq_bass", 0).putInt("eq_virtual", 0).putInt("eq_loudness", 0).apply()
+                    }) { Text("Reset") }
+                    TextButton(onClick = onDismiss) { Text("Done", color = Lime) }
+                }
             }
         }
-    )
+    }
 }
