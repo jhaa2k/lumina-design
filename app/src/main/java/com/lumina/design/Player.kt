@@ -2,6 +2,7 @@ package com.lumina.design
 
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
@@ -291,7 +292,7 @@ private fun orientation(name: String) = when (name) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Round(Icons.Outlined.ArrowBack, "Back", click = close)
                     Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Round(Icons.Outlined.ScreenRotation, "Rotate") {
+                    Round(Icons.Outlined.Share, "Share video") {\n                        val share = Intent(Intent.ACTION_SEND).apply { type = "video/*"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }\n                        ctx.startActivity(Intent.createChooser(share, "Share video"))\n                    }\n                    Round(Icons.Outlined.ScreenRotation, "Rotate") {
                         landscape = !landscape
                         activity.requestedOrientation = orientation(if (landscape) "Landscape" else "Portrait")
                     }
