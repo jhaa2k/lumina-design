@@ -45,8 +45,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        val saved = settings().getString("Accent color", null)?.toULongOrNull()
-        if (saved != null) Lime = Color(saved)
+        applyAccent(settings().getString("Accent color", "Lime") ?: "Lime")
         when (settings().getString("Theme mode", "Dark")) {
             "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
             "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
