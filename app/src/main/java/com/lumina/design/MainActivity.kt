@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
 @Composable fun Home(play: (Uri) -> Unit) {
     val ctx = LocalContext.current
     var tab by remember { mutableStateOf("Home") }
-    var mode by remember { mutableStateOf("Folders") }
+    var mode by remember { mutableStateOf(if (ctx.opt("Remember library tab") == "On") ctx.settings().getString("library_tab", ctx.opt("Default library view")) ?: ctx.opt("Default library view") else ctx.opt("Default library view")) }
     var folder by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
     val recent = remember(videos, refresh) { ctx.history().getString("recent", "")!!.split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
     val sorted = remember(videos, tab) {
-        when (ctx.opt("Sort by")) { "Name" -> videos.sortedBy { it.name.lowercase() }; "Duration" -> videos.sortedByDescending { it.duration }; else -> videos }
+        when (ctx.opt("Sort by")) { "Name" -> videos.sortedBy { it.name.lowercase() }; "Duration" -> videos.sortedByDescending { it.duration }; "Folder" -> videos.sortedBy { it.folder.lowercase() }; else -> videos.sortedByDescending { it.added } }
     }
     BackHandler(folder != null) { folder = null }
 
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
                 when (tab) {
                     "Home" -> item { HomeTab(videos, recent, play) { pick.launch(arrayOf("video/*")) } }
                     "Library" -> {
-                        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; folder = null } }; Chip("Refresh") { ask.launch(permission) } } }
+                        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip("Refresh") { ask.launch(permission) } } }
                         item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }) }
                         val inside = folder
                         if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
     Row(Modifier.fillMaxWidth().clickable { play(v.uri) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Thumb(v.uri, Modifier.size(96.dp, 60.dp))
         Column {
-            Text(v.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (ctx.opt("Show file extensions") == "Off") v.name.substringBeforeLast(".", v.name) else v.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${v.folder} · ${time(v.duration)}", fontSize = 11.sp, color = Muted)
         }
     }
