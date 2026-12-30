@@ -89,7 +89,13 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
     val recent = remember(videos, refresh) { ctx.history().getString("recent", "")!!.split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
     val sorted = remember(videos, tab) {
-        when (ctx.opt("Sort by")) { "Name" -> videos.sortedBy { it.name.lowercase() }; "Duration" -> videos.sortedByDescending { it.duration }; "Folder" -> videos.sortedBy { it.folder.lowercase() }; else -> videos.sortedByDescending { it.added } }
+        val result = when (ctx.opt("Sort by")) {
+            "Name" -> videos.sortedBy { it.name.lowercase() }
+            "Duration" -> videos.sortedByDescending { it.duration }
+            "Folder" -> videos.sortedBy { it.folder.lowercase() }
+            else -> videos.sortedByDescending { it.added }
+        }
+        if (ctx.opt("Sort order") == "Ascending") result.reversed() else result
     }
     BackHandler(folder != null) { folder = null }
 
