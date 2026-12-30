@@ -270,9 +270,17 @@ private fun orientation(name: String) = when (name) {
             .pointerInput(locked) {
                 if (locked || !swipeSeek) return@pointerInput
                 var target = 0L
-                detectHorizontalDragGestures(onDragStart = { target = exo.currentPosition }, onDragEnd = { exo.seekTo(target) }) { _, dx ->
-                    target = (target + (dx / size.width * 90000).toLong()).coerceIn(0L, exo.duration.coerceAtLeast(0L))
-                    hud = "Seek ${time(target)}"
+                detectHorizontalDragGestures(
+                    onDragStart = { target = exo.currentPosition },
+                    onDragEnd = {
+                        if (exo.isCurrentMediaItemSeekable) exo.seekTo(target)
+                        else hud = "Seeking is unavailable for this video"
+                    }
+                ) { _, dx ->
+                    if (exo.isCurrentMediaItemSeekable) {
+                        target = (target + (dx / size.width * 90000).toLong()).coerceIn(0L, exo.duration.coerceAtLeast(0L))
+                        hud = "Seek ${time(target)}"
+                    }
                 }
             })
 
