@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 
 val Bg = Color(0xFF0B0B0E)
 val Card = Color(0xFF1C1C22)
-val Lime = Color(0xFFC6F432)
+var Lime by mutableStateOf(Color(0xFFC6F432))
 val Glass = Color(0xD11A1A1F)
 val Muted = Color(0xFF9A9AA2)
 val Poppins = FontFamily(Font(R.font.poppins_regular), Font(R.font.poppins_semibold, FontWeight.SemiBold), Font(R.font.poppins_bold, FontWeight.Bold))
