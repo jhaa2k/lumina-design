@@ -114,10 +114,11 @@ fun Context.opt(title: String): String = settings().getString(title, null) ?: Op
                 }
             }
         }
-        if (recent.isNotEmpty()) {
+        val continueItems = recent.filter { it.uri != hero?.uri }
+        if (continueItems.isNotEmpty()) {
             Text("Continue watching", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                recent.take(10).forEach { v ->
+                continueItems.take(10).forEach { v ->
                     Column(Modifier.width(160.dp).clickable { play(v.uri) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.fillMaxWidth().height(94.dp).clip(RoundedCornerShape(16.dp))) {
                             Thumb(v.uri, Modifier.fillMaxSize())
@@ -159,8 +160,13 @@ fun Context.opt(title: String): String = settings().getString(title, null) ?: Op
                 }
                 Text("Theme mode", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Dark", "Light", "AMOLED", "System default").forEach { Chip(it, ctx.opt("Theme mode") == it) {
-                        ctx.settings().edit().putString("Theme mode", it).apply()
+                    listOf("Dark", "Light", "AMOLED", "System default").forEach { mode -> Chip(mode, ctx.opt("Theme mode") == mode) {
+                        ctx.settings().edit().putString("Theme mode", mode).apply()
+                        when (mode) {
+                            "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
+                            "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
+                            else -> { Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22) }
+                        }
                         version++
                     } }
                 }
