@@ -20,10 +20,7 @@ val Ink = Color(0xFF0B0B0E)
 
 @Composable fun LuminaHome(videos: List<Video>, play: (Uri) -> Unit, pick: () -> Unit) {
     val ctx = LocalContext.current
-    var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { refresh++ }
-    key(refresh) {
-        val history = ctx.history()
+    val history = ctx.history()
         val enabled = ctx.opt("Private mode") != "On" && ctx.opt("Resume playback") == "On"
         val savedUri = history.getString("last_uri", null)?.let(Uri::parse)
         val savedPosition = savedUri?.let { history.getLong(it.toString(), history.getLong("last_position", 0L)) } ?: 0L
@@ -122,5 +119,4 @@ val Ink = Color(0xFF0B0B0E)
                 Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
             }
         }
-    }
 }
