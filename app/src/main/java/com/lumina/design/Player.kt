@@ -50,8 +50,9 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
 
 private fun orientation(name: String) = when (name) {
     "Portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-    "Auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    "Landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    "Follow system" -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
 }
 
 @Composable fun Player(uri: Uri, close: () -> Unit) {
