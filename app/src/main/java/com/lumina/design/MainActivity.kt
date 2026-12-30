@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    else -> item { SettingsTab { ctx.history().edit().clear().apply(); refresh++ } }
+                    else -> item { SettingsTab(onClear = { ctx.history().edit().clear().apply(); refresh++ }) }
                 }
             }
         }
