@@ -114,7 +114,7 @@ fun applyAccent(name: String) {
     val ctx = LocalContext.current
     val savedUri = ctx.history().getString("last_uri", null)?.let(Uri::parse)
     val savedHero = savedUri?.let { u -> Video(u, ctx.history().getString("last_title", "Recently played") ?: "Recently played", "Recently played", ctx.history().getLong("last_duration", 0L), 0L) }
-    val hero = if (ctx.opt("Resume playback") == "On") (recent.firstOrNull() ?: savedHero) else null
+    val hero = if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") (savedHero ?: recent.firstOrNull()) else null
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Box(Modifier.fillMaxWidth().height(380.dp).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xFF4B3B8F), Color(0xFFC0566B), Color(0xFF1A1220))))) {
             if (hero != null) Thumb(hero.uri, Modifier.fillMaxSize())
