@@ -145,11 +145,21 @@ private fun orientation(name: String) = when (name) {
             editor.putString("recent", recent.joinToString("\n"))
             editor.apply()
         }
-        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { save(); exo.pause() } }
+        if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
+        val mediaListener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
+            }
+        }
+        exo.addListener(mediaListener)
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { save(); if (ctx.opt("Audio focus") != "Keep playing") exo.pause() } }
         activity.lifecycle.addObserver(observer)
         onDispose {
             save()
             activity.lifecycle.removeObserver(observer)
+            exo.removeListener(mediaListener)
+            PlaybackNotificationService.detach(ctx, exo)
+            if (ctx.opt("Remember playback speed") == "On") prefs.edit().putString("last_speed", speed.toString()).apply()
             exo.release()
             bars.show(WindowInsetsCompat.Type.systemBars())
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -221,11 +231,11 @@ private fun orientation(name: String) = when (name) {
                     if (showLock) Round(Icons.Outlined.Lock, "Lock") { locked = true }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Round(Icons.Outlined.FastRewind, "Rewind") { jump(-step) }
+                    if (showSeekButtons) Round(Icons.Outlined.FastRewind, "Rewind") { jump(-step) }
                     IconButton({ if (playing) exo.pause() else exo.play(); playing = !playing }, Modifier.size(56.dp).background(Lime, CircleShape)) {
                         Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause", Modifier.size(34.dp), Bg)
                     }
-                    Round(Icons.Outlined.FastForward, "Forward") { jump(step) }
+                    if (showSeekButtons) Round(Icons.Outlined.FastForward, "Forward") { jump(step) }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val total = exo.duration.coerceAtLeast(1)
@@ -235,10 +245,10 @@ private fun orientation(name: String) = when (name) {
                         Text(time(exo.duration), fontSize = 11.sp)
                     }
                     Row(Modifier.background(Dark, CircleShape).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
-                        Dock(Icons.Outlined.AspectRatio, modes[resize].second) { resize = (resize + 1) % modes.size }
-                        Dock(Icons.Outlined.Speed, "${speed}x") { speed = if (speed >= 2f) .25f else speed + .25f; exo.setPlaybackSpeed(speed) }
-                        Dock(Icons.Outlined.ClosedCaption, "Subs") { tracks = C.TRACK_TYPE_TEXT }
-                        Dock(Icons.Outlined.Speaker, "Audio") { tracks = C.TRACK_TYPE_AUDIO }
+                        if (showAspect) Dock(Icons.Outlined.AspectRatio, modes[resize].second) { resize = (resize + 1) % modes.size }
+                        if (showSpeed) Dock(Icons.Outlined.Speed, "${speed}x") { speed = if (speed >= 2f) .25f else speed + .25f; exo.setPlaybackSpeed(speed) }
+                        if (showSubs) Dock(Icons.Outlined.ClosedCaption, "Subs") { tracks = C.TRACK_TYPE_TEXT }
+                        if (showAudio) Dock(Icons.Outlined.Speaker, "Audio") { tracks = C.TRACK_TYPE_AUDIO }
                         Dock(Icons.Outlined.Repeat, if (loop) "Loop on" else "Loop") { loop = !loop; exo.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
                         if (showSleep) Dock(Icons.Outlined.Timer, if (sleep == 0) "Sleep" else "$sleep min") { sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 } }
                     }
