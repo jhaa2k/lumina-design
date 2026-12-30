@@ -193,7 +193,7 @@ private fun orientation(name: String) = when (name) {
             if (controls && locked) {
                 Round(Icons.Outlined.Lock, "Unlock", Modifier.align(Alignment.TopEnd).padding(16.dp)) { locked = false }
             } else if (controls) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Round(Icons.Outlined.ArrowBack, "Back", click = close)
                     Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Round(Icons.Outlined.ScreenRotation, "Rotate") {
