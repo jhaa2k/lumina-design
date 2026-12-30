@@ -67,7 +67,10 @@ private fun orientation(name: String) = when (name) {
     val swipeSeek = remember { ctx.opt("Swipe to seek") == "On" }
     val swipeLight = remember { ctx.opt("Brightness swipe") == "On" }
     val swipeVolume = remember { ctx.opt("Volume swipe") == "On" }
-    val doubleTap = remember { ctx.opt("Double-tap seek") == "On" }\n    val showLock = remember { ctx.opt("Show lock button") == "On" }\n    val showPip = remember { ctx.opt("Show picture-in-picture") == "On" }\n    val showSleep = remember { ctx.opt("Show sleep timer") == "On" }
+    val doubleTap = remember { ctx.opt("Double-tap seek") == "On" }
+    val showLock = remember { ctx.opt("Show lock button") == "On" }
+    val showPip = remember { ctx.opt("Show picture-in-picture") == "On" }
+    val showSleep = remember { ctx.opt("Show sleep timer") == "On" }
     var speed by remember { mutableFloatStateOf(ctx.opt("Default speed").toFloat()) }
     var loop by remember { mutableStateOf(ctx.opt("Loop by default") == "On") }
     val exo = remember {
@@ -115,8 +118,15 @@ private fun orientation(name: String) = when (name) {
             if (ctx.opt("Private mode") == "On") return
             val p = exo.currentPosition
             val id = uri.toString()
-            val recent = (listOf(id) + prefs.getString("recent", "")!!.split("\n")).filter { it.isNotBlank() }.distinct().take(20)
-            prefs.edit().putLong(id, if (p < exo.duration - 3000 || exo.duration < 0) p else 0L).putString("recent", recent.joinToString("\n")).apply()
+            val editor = prefs.edit()
+            if (ctx.opt("Resume playback") == "On") {
+                editor.putLong(id, if (p < exo.duration - 3000 || exo.duration < 0) p else 0L)
+            }
+            if (ctx.opt("Continue watching") == "On") {
+                val recent = (listOf(id) + prefs.getString("recent", "")!!.split("\\n")).filter { it.isNotBlank() }.distinct().take(20)
+                editor.putString("recent", recent.joinToString("\\n"))
+            }
+            editor.apply()
         }
         val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { save(); exo.pause() } }
         activity.lifecycle.addObserver(observer)
