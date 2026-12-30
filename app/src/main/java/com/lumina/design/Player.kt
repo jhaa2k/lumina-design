@@ -1,14 +1,18 @@
 package com.lumina.design
 
-import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
-import androidx.activity.compose.BackHandler
+import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.*
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -20,49 +24,116 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
 private val Dark = Color(0xAD19191C)
-private val Purple = Color(0xFF8B5CF6)
-private fun time(ms: Long): String {
+fun time(ms: Long): String {
     val s = ms.coerceAtLeast(0) / 1000
-    return "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60)
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
 }
+
+private fun fileName(ctx: Context, uri: Uri): String = runCatching {
+    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+}.getOrNull() ?: uri.lastPathSegment ?: "Video"
 
 @Composable fun Player(uri: Uri, gestures: Boolean, close: () -> Unit) {
     val ctx = LocalContext.current
-    val activity = ctx as Activity
+    val activity = ctx as ComponentActivity
+    val prefs = remember { ctx.getSharedPreferences("lumina", Context.MODE_PRIVATE) }
     val audio = remember { ctx.getSystemService(AudioManager::class.java) }
-    val exo = remember { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(uri)); prepare(); play() } }
+    val title = remember { fileName(ctx, uri) }
+    val exo = remember {
+        ExoPlayer.Builder(ctx).build().apply {
+            setAudioAttributes(AudioAttributes.DEFAULT, true)
+            setHandleAudioBecomingNoisy(true)
+            setMediaItem(MediaItem.fromUri(uri))
+            seekTo(prefs.getLong(uri.toString(), 0L))
+            prepare()
+            play()
+        }
+    }
     var pos by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(true) }
     var controls by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
-    var zoom by remember { mutableStateOf(false) }
+    var resize by remember { mutableIntStateOf(0) }
     var speed by remember { mutableFloatStateOf(1f) }
+    var loop by remember { mutableStateOf(false) }
+    var sleep by remember { mutableIntStateOf(0) }
+    var landscape by remember { mutableStateOf(true) }
+    var tracks by remember { mutableStateOf<Int?>(null) }
     var hud by remember { mutableStateOf<String?>(null) }
+    val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit", AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Crop", AspectRatioFrameLayout.RESIZE_MODE_FILL to "Stretch")
+
+    val subtitle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sub ->
+        if (sub != null) {
+            val name = fileName(ctx, sub).lowercase()
+            val mime = if (name.endsWith(".vtt")) MimeTypes.TEXT_VTT else if (name.endsWith(".ass") || name.endsWith(".ssa")) MimeTypes.TEXT_SSA else MimeTypes.APPLICATION_SUBRIP
+            val config = MediaItem.SubtitleConfiguration.Builder(sub).setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+            val at = exo.currentPosition
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+            exo.setMediaItem(MediaItem.Builder().setUri(uri).setSubtitleConfigurations(listOf(config)).build(), at)
+            exo.prepare()
+            exo.play()
+        }
+    }
+
     DisposableEffect(Unit) {
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        fun save() {
+            val p = exo.currentPosition
+            val id = uri.toString()
+            val recent = (listOf(id) + prefs.getString("recent", "")!!.split("\n")).filter { it.isNotBlank() }.distinct().take(20)
+            prefs.edit().putLong(id, if (p < exo.duration - 3000 || exo.duration < 0) p else 0L).putString("recent", recent.joinToString("\n")).apply()
+        }
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { save(); exo.pause() } }
+        activity.lifecycle.addObserver(observer)
         onDispose {
+            save()
+            activity.lifecycle.removeObserver(observer)
             exo.release()
+            bars.show(WindowInsetsCompat.Type.systemBars())
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity.window.attributes = activity.window.attributes.apply { screenBrightness = -1f }
         }
     }
     LaunchedEffect(Unit) { while (true) { pos = exo.currentPosition; playing = exo.playWhenReady; delay(300) } }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
+    LaunchedEffect(controls, playing, tracks) { if (controls && playing && tracks == null) { delay(4000); controls = false } }
+    LaunchedEffect(sleep) { if (sleep > 0) { delay(sleep * 60000L); exo.pause(); sleep = 0 } }
     BackHandler { if (!locked) close() }
+
+    fun jump(ms: Long) {
+        exo.seekTo((exo.currentPosition + ms).coerceAtLeast(0))
+        hud = if (ms > 0) "+${ms / 1000} seconds" else "${ms / 1000} seconds"
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView({ PlayerView(it).apply { useController = false; player = exo } }, Modifier.fillMaxSize(),
-            update = { it.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT })
+        AndroidView({ PlayerView(it).apply { useController = false; player = exo; keepScreenOn = true } }, Modifier.fillMaxSize(), update = { it.resizeMode = modes[resize].first })
         Box(Modifier.fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures(onTap = { controls = !controls }) }
+            .pointerInput(locked) {
+                detectTapGestures(
+                    onTap = { controls = !controls },
+                    onDoubleTap = { if (!locked) jump(if (it.x < size.width / 2) -10000L else 10000L) },
+                    onLongPress = { if (!locked) { exo.setPlaybackSpeed(2f); hud = "2x speed" } },
+                    onPress = { tryAwaitRelease(); exo.setPlaybackSpeed(speed) },
+                )
+            }
             .pointerInput(gestures, locked) {
                 if (!gestures || locked) return@pointerInput
                 var left = false
@@ -79,59 +150,97 @@ private fun time(ms: Long): String {
                     else audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).toInt(), 0)
                     hud = "${if (left) "Brightness" else "Volume"} ${(level * 100).toInt()}%"
                 }
+            }
+            .pointerInput(gestures, locked) {
+                if (!gestures || locked) return@pointerInput
+                var target = 0L
+                detectHorizontalDragGestures(onDragStart = { target = exo.currentPosition }, onDragEnd = { exo.seekTo(target) }) { _, dx ->
+                    target = (target + (dx / size.width * 90000).toLong()).coerceIn(0L, exo.duration.coerceAtLeast(0L))
+                    hud = "Seek ${time(target)}"
+                }
             })
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (locked) {
-                Round(Icons.Outlined.Lock, "Unlock", Modifier.align(Alignment.TopEnd).padding(24.dp)) { locked = false; controls = true }
+
+        Box(Modifier.fillMaxSize().displayCutoutPadding()) {
+            if (controls && locked) {
+                Round(Icons.Outlined.Lock, "Unlock", Modifier.align(Alignment.TopEnd).padding(16.dp)) { locked = false }
             } else if (controls) {
-                Text(uri.lastPathSegment?.substringAfterLast('/') ?: "Video", fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp).fillMaxWidth(.6f))
-                Row(Modifier.align(Alignment.TopEnd).padding(horizontal = 24.dp, vertical = 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Round(Icons.Outlined.Lock, "Lock") { locked = true }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Round(Icons.Outlined.ArrowBack, "Back", click = close)
-                }
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(80.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ exo.seekTo(pos - 10000) }) { Icon(Icons.Outlined.Replay10, "Back 10 seconds", Modifier.size(40.dp), Color.White) }
-                    IconButton({ if (playing) exo.pause() else exo.play(); playing = !playing }, Modifier.size(64.dp)) {
-                        Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause", Modifier.size(60.dp), Color.White)
+                    Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Round(Icons.Outlined.ScreenRotation, "Rotate") {
+                        landscape = !landscape
+                        activity.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                     }
-                    IconButton({ exo.seekTo(pos + 10000) }) { Icon(Icons.Outlined.Forward10, "Forward 10 seconds", Modifier.size(40.dp), Color.White) }
+                    Round(Icons.Outlined.PictureInPicture, "Picture in picture") { controls = false; activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
+                    Round(Icons.Outlined.Lock, "Lock") { locked = true }
                 }
-                Column(Modifier.align(Alignment.BottomCenter).padding(start = 26.dp, end = 26.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Round(Icons.Outlined.Replay10, "Back 10 seconds") { jump(-10000) }
+                    IconButton({ if (playing) exo.pause() else exo.play(); playing = !playing }, Modifier.size(56.dp).background(Dark, CircleShape)) {
+                        Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause", Modifier.size(34.dp), Color.White)
+                    }
+                    Round(Icons.Outlined.Forward10, "Forward 10 seconds") { jump(10000) }
+                }
+                Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val total = exo.duration.coerceAtLeast(1)
-                    Slider(pos.toFloat() / total, { pos = (it * total).toLong(); exo.seekTo(pos) },
-                        colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple, inactiveTrackColor = Color(0xFF4A4458)))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf(time(pos), time(exo.duration)).forEach { Text(it, fontSize = 12.sp, modifier = Modifier.background(Dark, CircleShape).padding(horizontal = 12.dp, vertical = 2.dp)) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(time(pos), fontSize = 11.sp)
+                        Slider((pos.toFloat() / total).coerceIn(0f, 1f), { pos = (it * total).toLong(); exo.seekTo(pos) }, Modifier.weight(1f).height(28.dp))
+                        Text(time(exo.duration), fontSize = 11.sp)
                     }
-                    Row(Modifier.background(Dark, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                        Dock(Icons.Outlined.Fullscreen, "Zoom") { zoom = !zoom }
-                        Dock(Icons.Outlined.Speed, "${speed}x") { speed = if (speed >= 2f) .5f else speed + .25f; exo.setPlaybackSpeed(speed) }
-                        Dock(Icons.Outlined.ClosedCaption, "Subs") {}
-                        Dock(Icons.Outlined.Speaker, "Audio") {}
+                    Row(Modifier.background(Dark, CircleShape).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
+                        Dock(Icons.Outlined.AspectRatio, modes[resize].second) { resize = (resize + 1) % modes.size }
+                        Dock(Icons.Outlined.Speed, "${speed}x") { speed = if (speed >= 2f) .25f else speed + .25f; exo.setPlaybackSpeed(speed) }
+                        Dock(Icons.Outlined.ClosedCaption, "Subs") { tracks = C.TRACK_TYPE_TEXT }
+                        Dock(Icons.Outlined.Speaker, "Audio") { tracks = C.TRACK_TYPE_AUDIO }
+                        Dock(Icons.Outlined.Repeat, if (loop) "Loop on" else "Loop") { loop = !loop; exo.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
+                        Dock(Icons.Outlined.Timer, if (sleep == 0) "Sleep" else "$sleep min") { sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 } }
                     }
                 }
             }
             val label = hud
             if (label != null) {
-                Row(Modifier.align(Alignment.TopCenter).padding(top = 34.dp).background(Color(0xE0282828), CircleShape).padding(start = 8.dp, top = 8.dp, end = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(32.dp).background(Color(0x1AFFFFFF), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(if (label.startsWith("V")) Icons.Outlined.VolumeUp else Icons.Outlined.BrightnessMedium, null, Modifier.size(18.dp), Color.White)
-                    }
-                    Text("  $label", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                }
+                Text(label, Modifier.align(Alignment.TopCenter).padding(top = 56.dp).background(Color(0xE0282828), CircleShape).padding(horizontal = 18.dp, vertical = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
+    }
+
+    val type = tracks
+    if (type != null) {
+        val groups = exo.currentTracks.groups.filter { it.type == type }
+        fun choose(group: Tracks.Group?) {
+            val b = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, group == null)
+            if (group != null) b.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+            exo.trackSelectionParameters = b.build()
+            tracks = null
+        }
+        AlertDialog(
+            onDismissRequest = { tracks = null },
+            confirmButton = { TextButton({ tracks = null }) { Text("Close") } },
+            title = { Text(if (type == C.TRACK_TYPE_TEXT) "Subtitles" else "Audio track") },
+            text = {
+                Column {
+                    groups.forEachIndexed { i, g ->
+                        val f = g.getTrackFormat(0)
+                        TextButton({ choose(g) }) { Text((f.label ?: f.language ?: "Track ${i + 1}") + if (g.isSelected) "  ✓" else "") }
+                    }
+                    if (type == C.TRACK_TYPE_TEXT) {
+                        TextButton({ choose(null) }) { Text("Off") }
+                        TextButton({ tracks = null; subtitle.launch(arrayOf("*/*")) }) { Text("Load subtitle file") }
+                    }
+                }
+            },
+        )
     }
 }
 
 @Composable private fun Round(i: ImageVector, label: String, m: Modifier = Modifier, click: () -> Unit) {
-    IconButton(click, m.size(44.dp).background(Dark, CircleShape)) { Icon(i, label, tint = Color.White) }
+    IconButton(click, m.size(38.dp).background(Dark, CircleShape)) { Icon(i, label, Modifier.size(20.dp), Color.White) }
 }
 
 @Composable private fun Dock(i: ImageVector, t: String, click: () -> Unit) {
-    Row(Modifier.clip(CircleShape).clickable(onClick = click).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(i, null, tint = Color.White)
-        Text("  $t", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.clip(CircleShape).clickable(onClick = click).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(i, null, Modifier.size(18.dp), Color.White)
+        Text(" $t", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
