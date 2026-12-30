@@ -1,7 +1,6 @@
 package com.lumina.design
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -28,11 +27,11 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-val Bg = Color(0xFF0B0B10)
-val Card = Color(0xFF1C1C26)
-val Lilac = Color(0xFFB9A8FF)
-val Glass = Color(0xE620202A)
-val Muted = Color(0xFFA5A5B4)
+val Bg = Color(0xFF0B0B0E)
+val Card = Color(0xFF1C1C22)
+val Lime = Color(0xFFC6F432)
+val Glass = Color(0xD11A1A1F)
+val Muted = Color(0xFF9A9AA2)
 val Poppins = FontFamily(Font(R.font.poppins_regular), Font(R.font.poppins_semibold, FontWeight.SemiBold), Font(R.font.poppins_bold, FontWeight.Bold))
 
 private fun Intent.videoUri(): Uri? = when (action) {
@@ -48,11 +47,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(b)
         if (b == null) video = intent.videoUri()
         setContent {
-            MaterialTheme(darkColorScheme(primary = Lilac)) {
+            MaterialTheme(darkColorScheme(primary = Lime, onPrimary = Bg, secondaryContainer = Card)) {
                 CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins, color = Color.White)) {
                     val current = video
-                    val prefs = getSharedPreferences("lumina", Context.MODE_PRIVATE)
-                    if (current != null) key(current) { Player(current, prefs.getBoolean("gestures", true)) { video = null } }
+                    if (current != null) key(current) { Player(current) { video = null } }
                     else Home { video = it }
                 }
             }
@@ -67,12 +65,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun Home(play: (Uri) -> Unit) {
     val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences("lumina", Context.MODE_PRIVATE) }
     var tab by remember { mutableStateOf("Home") }
     var mode by remember { mutableStateOf("Folders") }
     var folder by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var gestures by remember { mutableStateOf(prefs.getBoolean("gestures", true)) }
     var refresh by remember { mutableIntStateOf(0) }
     var videos by remember { mutableStateOf(emptyList<Video>()) }
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -80,54 +76,38 @@ class MainActivity : ComponentActivity() {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(play) }
     LaunchedEffect(Unit) { ask.launch(permission) }
     LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
-    val recent = remember(videos) { prefs.getString("recent", "")!!.split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
+    val recent = remember(videos, refresh) { ctx.history().getString("recent", "")!!.split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
+    val sorted = remember(videos, tab) {
+        when (ctx.opt("Sort by")) { "Name" -> videos.sortedBy { it.name.lowercase() }; "Duration" -> videos.sortedByDescending { it.duration }; else -> videos }
+    }
     BackHandler(folder != null) { folder = null }
 
     Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
-            when (tab) {
-                "Home" -> {
-                    item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Chip("Open file", true) { pick.launch(arrayOf("video/*")) }
-                            Chip("Refresh") { ask.launch(permission) }
+        key(tab) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+                when (tab) {
+                    "Home" -> item { HomeTab(videos, recent, play) { pick.launch(arrayOf("video/*")) } }
+                    "Library" -> {
+                        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; folder = null } }; Chip("Refresh") { ask.launch(permission) } } }
+                        item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }) }
+                        val inside = folder
+                        if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
+                        if (mode == "Folders" && inside == null && query.isBlank()) {
+                            items(videos.groupBy { it.folder }.toList()) { (name, list) -> Line(Icons.Outlined.Folder, name, "${list.size} videos") { folder = name } }
+                        } else {
+                            val source = if (mode == "Recent") recent else sorted
+                            items(source.filter { (inside == null || it.folder == inside) && it.name.contains(query, true) }) { VideoRow(it, play) }
                         }
                     }
-                    if (recent.isNotEmpty()) item { Text("Continue watching", fontWeight = FontWeight.SemiBold) }
-                    items(recent.take(3)) { VideoRow(it, play) }
-                    item { Text("Recently added", fontWeight = FontWeight.SemiBold) }
-                    if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
-                    items(videos.take(10)) { VideoRow(it, play) }
-                }
-                "Library" -> {
-                    item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; folder = null } } } }
-                    item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search videos") }) }
-                    val inside = folder
-                    if (mode == "Folders" && inside == null && query.isBlank()) {
-                        items(videos.groupBy { it.folder }.toList()) { (name, list) ->
-                            Line(Icons.Outlined.Folder, name, "${list.size} videos") { folder = name }
-                        }
-                    } else {
-                        val source = if (mode == "Recent") recent else videos
-                        items(source.filter { (inside == null || it.folder == inside) && it.name.contains(query, true) }) { VideoRow(it, play) }
-                    }
-                }
-                else -> {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text("Swipe gestures"); Text("Seek, volume and brightness", fontSize = 12.sp, color = Muted) }
-                            Switch(gestures, { gestures = it; prefs.edit().putBoolean("gestures", it).apply() })
-                        }
-                    }
-                    item { Line(Icons.Outlined.History, "Clear history", "Recent list and resume points") { prefs.edit().clear().putBoolean("gestures", gestures).apply(); refresh++; videos = emptyList() } }
+                    else -> item { SettingsTab { ctx.history().edit().clear().apply(); refresh++ } }
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).background(Glass, CircleShape).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).background(Color(0xF216161B), CircleShape).border(1.dp, Color(0x1FFFFFFF), CircleShape).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("Home" to Icons.Outlined.Home, "Library" to Icons.Outlined.Folder, "Settings" to Icons.Outlined.Tune).forEach { (n, i) ->
                 val on = tab == n
-                Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color.Transparent).clickable { tab = n; folder = null }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clip(CircleShape).background(if (on) Lime else Color.Transparent).clickable { tab = n; folder = null }.padding(horizontal = 15.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(i, n, tint = if (on) Bg else Color.White)
                     if (on) Text("  $n", color = Bg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -147,14 +127,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable fun Chip(t: String, on: Boolean = false, click: () -> Unit) {
-    Box(Modifier.clip(CircleShape).background(if (on) Color.White else Card).clickable(onClick = click).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Box(Modifier.clip(CircleShape).background(if (on) Lime else Card).clickable(onClick = click).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Text(t, color = if (on) Bg else Color.White, fontSize = 12.sp)
     }
 }
 
 @Composable fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String, s: String, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = click), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(52.dp).background(Card, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Lilac) }
+        Box(Modifier.size(56.dp).background(Card, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Lime) }
         Column { Text(t, fontSize = 14.sp); Text(s, fontSize = 12.sp, color = Muted) }
     }
 }

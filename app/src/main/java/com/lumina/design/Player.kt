@@ -48,18 +48,35 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
     ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 }.getOrNull() ?: uri.lastPathSegment ?: "Video"
 
-@Composable fun Player(uri: Uri, gestures: Boolean, close: () -> Unit) {
+private fun orientation(name: String) = when (name) {
+    "Portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    "Auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+}
+
+@Composable fun Player(uri: Uri, close: () -> Unit) {
     val ctx = LocalContext.current
     val activity = ctx as ComponentActivity
-    val prefs = remember { ctx.getSharedPreferences("lumina", Context.MODE_PRIVATE) }
+    val prefs = remember { ctx.history() }
     val audio = remember { ctx.getSystemService(AudioManager::class.java) }
     val title = remember { fileName(ctx, uri) }
+    val step = remember { ctx.opt("Seek step (seconds)").toLong() * 1000 }
+    val hideAfter = remember { ctx.opt("Auto-hide delay (seconds)").toLong() * 1000 }
+    val boost = remember { ctx.opt("Long-press speed").toFloatOrNull() }
+    val swipeSeek = remember { ctx.opt("Swipe to seek") == "On" }
+    val swipeLight = remember { ctx.opt("Brightness swipe") == "On" }
+    val swipeVolume = remember { ctx.opt("Volume swipe") == "On" }
+    val doubleTap = remember { ctx.opt("Double-tap seek") == "On" }
+    var speed by remember { mutableFloatStateOf(ctx.opt("Default speed").toFloat()) }
+    var loop by remember { mutableStateOf(ctx.opt("Loop by default") == "On") }
     val exo = remember {
         ExoPlayer.Builder(ctx).build().apply {
             setAudioAttributes(AudioAttributes.DEFAULT, true)
             setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(uri))
-            seekTo(prefs.getLong(uri.toString(), 0L))
+            if (ctx.opt("Resume playback") == "On") seekTo(prefs.getLong(uri.toString(), 0L))
+            setPlaybackSpeed(speed)
+            repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             prepare()
             play()
         }
@@ -68,11 +85,9 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
     var playing by remember { mutableStateOf(true) }
     var controls by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
-    var resize by remember { mutableIntStateOf(0) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var loop by remember { mutableStateOf(false) }
+    var resize by remember { mutableIntStateOf(listOf("Fit", "Crop", "Stretch").indexOf(ctx.opt("Aspect ratio")).coerceAtLeast(0)) }
     var sleep by remember { mutableIntStateOf(0) }
-    var landscape by remember { mutableStateOf(true) }
+    var landscape by remember { mutableStateOf(ctx.opt("Orientation") != "Portrait") }
     var tracks by remember { mutableStateOf<Int?>(null) }
     var hud by remember { mutableStateOf<String?>(null) }
     val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit", AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Crop", AspectRatioFrameLayout.RESIZE_MODE_FILL to "Stretch")
@@ -94,8 +109,9 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity.requestedOrientation = orientation(ctx.opt("Orientation"))
         fun save() {
+            if (ctx.opt("Private mode") == "On") return
             val p = exo.currentPosition
             val id = uri.toString()
             val recent = (listOf(id) + prefs.getString("recent", "")!!.split("\n")).filter { it.isNotBlank() }.distinct().take(20)
@@ -114,7 +130,7 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
     }
     LaunchedEffect(Unit) { while (true) { pos = exo.currentPosition; playing = exo.playWhenReady; delay(300) } }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
-    LaunchedEffect(controls, playing, tracks) { if (controls && playing && tracks == null) { delay(4000); controls = false } }
+    LaunchedEffect(controls, playing, tracks) { if (controls && playing && tracks == null) { delay(hideAfter); controls = false } }
     LaunchedEffect(sleep) { if (sleep > 0) { delay(sleep * 60000L); exo.pause(); sleep = 0 } }
     BackHandler { if (!locked) close() }
 
@@ -124,35 +140,37 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView({ PlayerView(it).apply { useController = false; player = exo; keepScreenOn = true } }, Modifier.fillMaxSize(), update = { it.resizeMode = modes[resize].first })
+        AndroidView({ PlayerView(it).apply { useController = false; player = exo; keepScreenOn = it.opt("Keep screen on") == "On" } }, Modifier.fillMaxSize(), update = { it.resizeMode = modes[resize].first })
         Box(Modifier.fillMaxSize()
             .pointerInput(locked) {
                 detectTapGestures(
                     onTap = { controls = !controls },
-                    onDoubleTap = { if (!locked) jump(if (it.x < size.width / 2) -10000L else 10000L) },
-                    onLongPress = { if (!locked) { exo.setPlaybackSpeed(2f); hud = "2x speed" } },
+                    onDoubleTap = { if (!locked && doubleTap) jump(if (it.x < size.width / 2) -step else step) },
+                    onLongPress = { if (!locked && boost != null) { exo.setPlaybackSpeed(boost); hud = "${boost}x speed" } },
                     onPress = { tryAwaitRelease(); exo.setPlaybackSpeed(speed) },
                 )
             }
-            .pointerInput(gestures, locked) {
-                if (!gestures || locked) return@pointerInput
+            .pointerInput(locked) {
+                if (locked) return@pointerInput
                 var left = false
                 var level = 0f
                 val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                 detectVerticalDragGestures(onDragStart = {
                     left = it.x < size.width / 2
-                    controls = false
                     level = if (left) activity.window.attributes.screenBrightness.takeIf { b -> b >= 0 } ?: .5f
                     else audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
                 }) { _, dy ->
-                    level = (level - dy / size.height).coerceIn(0f, 1f)
-                    if (left) activity.window.attributes = activity.window.attributes.apply { screenBrightness = level }
-                    else audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).toInt(), 0)
-                    hud = "${if (left) "Brightness" else "Volume"} ${(level * 100).toInt()}%"
+                    if (if (left) swipeLight else swipeVolume) {
+                        controls = false
+                        level = (level - dy / size.height).coerceIn(0f, 1f)
+                        if (left) activity.window.attributes = activity.window.attributes.apply { screenBrightness = level }
+                        else audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).toInt(), 0)
+                        hud = "${if (left) "Brightness" else "Volume"} ${(level * 100).toInt()}%"
+                    }
                 }
             }
-            .pointerInput(gestures, locked) {
-                if (!gestures || locked) return@pointerInput
+            .pointerInput(locked) {
+                if (locked || !swipeSeek) return@pointerInput
                 var target = 0L
                 detectHorizontalDragGestures(onDragStart = { target = exo.currentPosition }, onDragEnd = { exo.seekTo(target) }) { _, dx ->
                     target = (target + (dx / size.width * 90000).toLong()).coerceIn(0L, exo.duration.coerceAtLeast(0L))
@@ -169,17 +187,17 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
                     Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Round(Icons.Outlined.ScreenRotation, "Rotate") {
                         landscape = !landscape
-                        activity.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        activity.requestedOrientation = orientation(if (landscape) "Landscape" else "Portrait")
                     }
                     Round(Icons.Outlined.PictureInPicture, "Picture in picture") { controls = false; activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
                     Round(Icons.Outlined.Lock, "Lock") { locked = true }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Round(Icons.Outlined.Replay10, "Back 10 seconds") { jump(-10000) }
-                    IconButton({ if (playing) exo.pause() else exo.play(); playing = !playing }, Modifier.size(56.dp).background(Dark, CircleShape)) {
-                        Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause", Modifier.size(34.dp), Color.White)
+                    Round(Icons.Outlined.FastRewind, "Rewind") { jump(-step) }
+                    IconButton({ if (playing) exo.pause() else exo.play(); playing = !playing }, Modifier.size(56.dp).background(Lime, CircleShape)) {
+                        Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause", Modifier.size(34.dp), Bg)
                     }
-                    Round(Icons.Outlined.Forward10, "Forward 10 seconds") { jump(10000) }
+                    Round(Icons.Outlined.FastForward, "Forward") { jump(step) }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val total = exo.duration.coerceAtLeast(1)
