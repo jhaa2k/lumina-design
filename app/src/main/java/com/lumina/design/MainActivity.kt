@@ -116,8 +116,16 @@ class MainActivity : ComponentActivity() {
     }
     LaunchedEffect(Unit) { ask.launch(permission) }
     LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
-    val recent = remember(videos, refresh, tab) { ctx.history().getString("recent", "")!!.split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
-    val libraryVideos = remember(videos) { if (ctx.opt("Show hidden folders") == "On") videos else videos.filterNot { it.folder.startsWith(".") || it.name.startsWith(".") } }
+    val hiddenUris = ctx.settings().getStringSet("hidden_videos", emptySet()).orEmpty()
+    val recent = remember(videos, refresh, tab, hiddenUris) {
+        ctx.history().getString("recent", "").orEmpty().split("\n")
+            .mapNotNull { u -> videos.find { it.uri.toString() == u } }
+            .filterNot { it.uri.toString() in hiddenUris }
+    }
+    val libraryVideos = remember(videos, hiddenUris, tab) {
+        videos.filterNot { (!ctx.opt("Show hidden folders").equals("On") && (it.folder.startsWith(".") || it.name.startsWith("."))) ||
+            (!ctx.opt("Show hidden videos").equals("On") && it.uri.toString() in hiddenUris) }
+    }
     val sorted = remember(libraryVideos, tab) {
         val result = when (ctx.opt("Sort by")) {
             "Name" -> libraryVideos.sortedBy { it.name.lowercase() }
@@ -144,7 +152,17 @@ class MainActivity : ComponentActivity() {
                             items(libraryVideos.groupBy { it.folder }.toList()) { (name, list) -> Line(Icons.Outlined.Folder, name, "${list.size} videos") { folder = name } }
                         } else {
                             val source = if (mode == "Recent") recent else sorted
-                            items(source.filter { (inside == null || it.folder == inside) && it.name.contains(query, true) }) { VideoRow(it, play) }
+                            val filtered = source.filter { (inside == null || it.folder == inside) && it.name.contains(query, true) }
+                            if (gridMode) {
+                                items(filtered.chunked(2)) { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        pair.forEach { VideoGridCard(it, play) { refresh++ } }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items(filtered) { VideoRow(it, play) { refresh++ } }
+                            }
                         }
                     }
                     else -> item { SettingsTab { ctx.history().edit().clear().apply(); refresh++ } }
