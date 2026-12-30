@@ -299,7 +299,8 @@ private fun orientation(name: String) = when (name) {
                     Round(Icons.Outlined.Share, "Share video") {
                         val share = Intent(Intent.ACTION_SEND).apply { type = "video/*"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                         ctx.startActivity(Intent.createChooser(share, "Share video"))
-                    }\n                    Round(Icons.Outlined.ScreenRotation, "Rotate") {
+                    }
+                    Round(Icons.Outlined.ScreenRotation, "Rotate") {
                         landscape = !landscape
                         activity.requestedOrientation = orientation(if (landscape) "Landscape" else "Portrait")
                     }
