@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.util.TypedValue
 import androidx.activity.ComponentActivity
@@ -176,7 +177,12 @@ private fun orientation(name: String) = when (name) {
             activity.window.attributes = activity.window.attributes.apply { screenBrightness = -1f }
         }
     }
-    LaunchedEffect(Unit) { while (true) { pos = exo.currentPosition; durationMs = exo.duration; playing = exo.playWhenReady; delay(250) } }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 702)
+        }
+        while (true) { pos = exo.currentPosition; durationMs = exo.duration; playing = exo.playWhenReady; delay(250) }
+    }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(controls, playing, tracks) { if (controls && playing && tracks == null) { delay(hideAfter); controls = false } }
     LaunchedEffect(sleep) { if (sleep > 0) { delay(sleep * 60000L); exo.pause(); sleep = 0 } }
