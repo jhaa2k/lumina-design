@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable fun VideoRow(v: Video, play: (Uri) -> Unit) {
+    val ctx = LocalContext.current
     Row(Modifier.fillMaxWidth().clickable { play(v.uri) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Thumb(v.uri, Modifier.size(96.dp, 60.dp))
         Column {
