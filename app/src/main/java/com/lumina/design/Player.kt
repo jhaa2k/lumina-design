@@ -133,6 +133,11 @@ private fun orientation(name: String) = when (name) {
         }
     }
 
+    DisposableEffect(exo.audioSessionId) {
+        val effects = if (exo.audioSessionId > 0) runCatching { AudioEffectsController(ctx, exo.audioSessionId) }.getOrNull() else null
+        onDispose { effects?.release() }
+    }
+
     DisposableEffect(Unit) {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
