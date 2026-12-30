@@ -135,7 +135,6 @@ fun applyAccent(name: String) {
             Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
         }
     }
-    if (showEqualizer) AudioEqualizerDialog { showEqualizer = false }
 }
 
 @Composable fun SettingsTab(onClear: () -> Unit, onEqualizer: () -> Unit = {}) {
