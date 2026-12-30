@@ -81,12 +81,14 @@ private fun orientation(name: String) = when (name) {
     val showAspect = remember { ctx.opt("Show aspect ratio control") == "On" }
     val showSpeed = remember { ctx.opt("Show playback speed control") == "On" }
     val showSeekButtons = remember { ctx.opt("Show rewind and forward") == "On" }
+    val playerVolume = remember { (ctx.opt("Player volume").removeSuffix("%").toFloatOrNull() ?: 100f) / 100f }
     val notifyPlayback = remember { ctx.opt("Playback notification") != "Off" }
     var speed by remember { mutableFloatStateOf(ctx.opt("Default speed").toFloat()) }
     var loop by remember { mutableStateOf(ctx.opt("Loop by default") == "On") }
     val exo = remember {
         ExoPlayer.Builder(ctx).build().apply {
-            setAudioAttributes(AudioAttributes.DEFAULT, true)
+            setAudioAttributes(AudioAttributes.DEFAULT, ctx.opt("Audio focus") != "Keep playing")
+            volume = playerVolume
             setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(uri))
             if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") seekTo(prefs.getLong(uri.toString(), 0L))
@@ -188,6 +190,8 @@ private fun orientation(name: String) = when (name) {
             subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleSize)
             val foreground = when (ctx.opt("Subtitle text color")) { "Yellow" -> android.graphics.Color.YELLOW; "Lime" -> android.graphics.Color.rgb(198,244,50); "Cyan" -> android.graphics.Color.CYAN; else -> android.graphics.Color.WHITE }
             val background = when (ctx.opt("Subtitle background")) { "Black" -> android.graphics.Color.BLACK; "Dark" -> android.graphics.Color.DKGRAY; else -> android.graphics.Color.TRANSPARENT }
+            val bottom = when (ctx.opt("Subtitle vertical position")) { "Low" -> 0.02f; "High" -> 0.14f; else -> 0.08f }
+            subtitleView?.setBottomPaddingFraction(bottom)
             val edge = if (ctx.opt("Subtitle edge") == "Outline") CaptionStyleCompat.EDGE_TYPE_OUTLINE else if (ctx.opt("Subtitle edge") == "Drop shadow") CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW else CaptionStyleCompat.EDGE_TYPE_NONE
             subtitleView?.setStyle(CaptionStyleCompat(foreground, background, android.graphics.Color.TRANSPARENT, edge, android.graphics.Color.BLACK, null))
         } }, Modifier.fillMaxSize(), update = { it.resizeMode = modes[resize].first })
