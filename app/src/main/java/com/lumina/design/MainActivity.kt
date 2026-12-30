@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
     val recent = remember(videos, refresh, tab, hiddenUris) {
         ctx.history().getString("recent", "").orEmpty().split("\n")
             .mapNotNull { u -> videos.find { it.uri.toString() == u } }
-            .filterNot { it.uri.toString() in hiddenUris }
+            .filterNot { ctx.opt("Show hidden videos") != "On" && it.uri.toString() in hiddenUris }
     }
     val libraryVideos = remember(videos, hiddenUris, tab) {
         videos.filterNot { (!ctx.opt("Show hidden folders").equals("On") && (it.folder.startsWith(".") || it.name.startsWith("."))) ||
