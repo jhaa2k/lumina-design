@@ -181,7 +181,22 @@ private fun orientation(name: String) = when (name) {
         if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 702)
         }
-        while (true) { pos = exo.currentPosition; durationMs = exo.duration; playing = exo.playWhenReady; delay(250) }
+        var checkpoint = 0
+        while (true) {
+            pos = exo.currentPosition
+            durationMs = exo.duration
+            playing = exo.playWhenReady
+            if (++checkpoint % 16 == 0 && ctx.opt("Private mode") != "On") {
+                val edit = prefs.edit()
+                    .putString("last_uri", uri.toString())
+                    .putString("last_title", title)
+                    .putLong("last_duration", exo.duration.coerceAtLeast(0L))
+                    .putLong("last_position", exo.currentPosition)
+                if (ctx.opt("Resume playback") == "On") edit.putLong(uri.toString(), exo.currentPosition)
+                edit.apply()
+            }
+            delay(250)
+        }
     }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(controls, playing, tracks) { if (controls && playing && tracks == null) { delay(hideAfter); controls = false } }
