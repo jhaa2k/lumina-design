@@ -108,6 +108,7 @@ private fun orientation(name: String) = when (name) {
             if (ctx.opt("Start playback automatically") != "Off") play()
         }
     }
+    var audioEffects by remember { mutableStateOf<AudioEffectsController?>(null) }
     var pos by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(C.TIME_UNSET) }
     var playing by remember { mutableStateOf(true) }
@@ -131,11 +132,6 @@ private fun orientation(name: String) = when (name) {
             exo.prepare()
             exo.play()
         }
-    }
-
-    DisposableEffect(exo.audioSessionId) {
-        val effects = if (exo.audioSessionId > 0) runCatching { AudioEffectsController(ctx, exo.audioSessionId) }.getOrNull() else null
-        onDispose { effects?.release() }
     }
 
     DisposableEffect(Unit) {
@@ -178,6 +174,8 @@ private fun orientation(name: String) = when (name) {
             exo.removeListener(mediaListener)
             PlaybackNotificationService.detach(ctx, exo)
             if (ctx.opt("Remember playback speed") == "On") prefs.edit().putString("last_speed", speed.toString()).apply()
+            audioEffects?.release()
+            audioEffects = null
             exo.release()
             bars.show(WindowInsetsCompat.Type.systemBars())
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -190,6 +188,7 @@ private fun orientation(name: String) = when (name) {
         }
         var checkpoint = 0
         while (true) {
+            if (audioEffects == null && exo.audioSessionId > 0) audioEffects = runCatching { AudioEffectsController(ctx, exo.audioSessionId) }.getOrNull()
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
