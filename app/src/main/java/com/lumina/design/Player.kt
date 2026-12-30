@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -22,9 +23,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -62,6 +65,7 @@ private fun orientation(name: String) = when (name) {
     val audio = remember { ctx.getSystemService(AudioManager::class.java) }
     val title = remember { fileName(ctx, uri) }
     val step = remember { ctx.opt("Seek step (seconds)").toLongOrNull()?.times(1000) ?: 10000L }
+    val doubleTapStep = remember { ctx.opt("Double-tap interval").toLongOrNull()?.times(1000) ?: step }
     val hideAfter = remember { ctx.opt("Auto-hide delay (seconds)").toLong() * 1000 }
     val boost = remember { ctx.opt("Long-press speed").toFloatOrNull() }
     val swipeSeek = remember { ctx.opt("Swipe to seek") == "On" }
@@ -71,6 +75,12 @@ private fun orientation(name: String) = when (name) {
     val showLock = remember { ctx.opt("Show lock button") == "On" }
     val showPip = remember { ctx.opt("Show picture-in-picture") == "On" }
     val showSleep = remember { ctx.opt("Show sleep timer") == "On" }
+    val showSubs = remember { ctx.opt("Show subtitle control") == "On" }
+    val showAudio = remember { ctx.opt("Show audio control") == "On" }
+    val showAspect = remember { ctx.opt("Show aspect ratio control") == "On" }
+    val showSpeed = remember { ctx.opt("Show playback speed control") == "On" }
+    val showSeekButtons = remember { ctx.opt("Show rewind and forward") == "On" }
+    val notifyPlayback = remember { ctx.opt("Playback notification") != "Off" }
     var speed by remember { mutableFloatStateOf(ctx.opt("Default speed").toFloat()) }
     var loop by remember { mutableStateOf(ctx.opt("Loop by default") == "On") }
     val exo = remember {
@@ -86,6 +96,7 @@ private fun orientation(name: String) = when (name) {
         }
     }
     var pos by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(C.TIME_UNSET) }
     var playing by remember { mutableStateOf(true) }
     var controls by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
@@ -139,7 +150,7 @@ private fun orientation(name: String) = when (name) {
             activity.window.attributes = activity.window.attributes.apply { screenBrightness = -1f }
         }
     }
-    LaunchedEffect(Unit) { while (true) { pos = exo.currentPosition; playing = exo.playWhenReady; delay(300) } }
+    LaunchedEffect(Unit) { while (true) { pos = exo.currentPosition; durationMs = exo.duration; playing = exo.playWhenReady; delay(250) } }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(controls, playing, tracks) { if (controls && playing && tracks == null) { delay(hideAfter); controls = false } }
     LaunchedEffect(sleep) { if (sleep > 0) { delay(sleep * 60000L); exo.pause(); sleep = 0 } }
@@ -156,7 +167,7 @@ private fun orientation(name: String) = when (name) {
             .pointerInput(locked) {
                 detectTapGestures(
                     onTap = { controls = !controls },
-                    onDoubleTap = { if (!locked && doubleTap) jump(if (it.x < size.width / 2) -step else step) },
+                    onDoubleTap = { if (!locked && doubleTap) jump(if (it.x < size.width / 2) -doubleTapStep else doubleTapStep) },
                     onLongPress = { if (!locked && boost != null) { exo.setPlaybackSpeed(boost); hud = "${boost}x speed" } },
                     onPress = { tryAwaitRelease(); exo.setPlaybackSpeed(speed) },
                 )
