@@ -40,7 +40,7 @@ fun loadVideos(ctx: Context): List<Video> = runCatching {
     val ctx = LocalContext.current
     val bitmap by produceState<android.graphics.Bitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) {
-            if (Build.VERSION.SDK_INT >= 29) runCatching { ctx.contentResolver.loadThumbnail(uri, Size(320, 200), null) }.getOrNull() else null
+            if (Build.VERSION.SDK_INT >= 29) runCatching { ctx.contentResolver.loadThumbnail(uri, Size(720, 720), null) }.getOrNull() else null
         }
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Card), contentAlignment = Alignment.Center) {
