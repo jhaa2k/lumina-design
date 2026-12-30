@@ -238,11 +238,40 @@ private fun orientation(name: String) = when (name) {
                     if (showSeekButtons) Round(Icons.Outlined.FastForward, "Forward") { jump(step) }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val total = exo.duration.coerceAtLeast(1)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(time(pos), fontSize = 11.sp)
-                        Slider((pos.toFloat() / total).coerceIn(0f, 1f), { pos = (it * total).toLong(); exo.seekTo(pos) }, Modifier.weight(1f).height(28.dp))
-                        Text(time(exo.duration), fontSize = 11.sp)
+                    val total = durationMs.takeIf { it > 0 && it != C.TIME_UNSET } ?: 1L
+                    val canSeek = exo.isCurrentMediaItemSeekable && durationMs > 0 && durationMs != C.TIME_UNSET
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(time(pos), Modifier.width(48.dp), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                        Canvas(
+                            Modifier.weight(1f).height(24.dp)
+                                .pointerInput(total, canSeek) {
+                                    detectTapGestures { point ->
+                                        if (canSeek) {
+                                            val target = (point.x / size.width * total).toLong().coerceIn(0L, total)
+                                            exo.seekTo(target)
+                                            pos = target
+                                        }
+                                    }
+                                }
+                                .pointerInput(total, canSeek) {
+                                    detectDragGestures { change, _ ->
+                                        change.consume()
+                                        if (canSeek) {
+                                            val target = (change.position.x / size.width * total).toLong().coerceIn(0L, total)
+                                            exo.seekTo(target)
+                                            pos = target
+                                        }
+                                    }
+                                }
+                        ) {
+                            val y = size.height / 2f
+                            val end = size.width
+                            val x = if (canSeek) (pos.toFloat() / total).coerceIn(0f, 1f) * end else 0f
+                            drawLine(Color.White.copy(alpha = .28f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(end, y), strokeWidth = 2.dp.toPx())
+                            if (canSeek && x > 0f) drawLine(Lime, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(x, y), strokeWidth = 2.dp.toPx())
+                            if (canSeek) drawCircle(Lime, radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
+                        }
+                        Text(if (durationMs > 0 && durationMs != C.TIME_UNSET) time(durationMs) else "--:--", Modifier.width(48.dp), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
                     }
                     Row(Modifier.background(Dark, CircleShape).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
                         if (showAspect) Dock(Icons.Outlined.AspectRatio, modes[resize].second) { resize = (resize + 1) % modes.size }
