@@ -171,6 +171,7 @@ private fun orientation(name: String) = when (name) {
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
         val mediaListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying) save()
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -209,7 +210,7 @@ private fun orientation(name: String) = when (name) {
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
-            if (++checkpoint % 16 == 0 && ctx.opt("Private mode") != "On" && (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)) {
+            if (++checkpoint % 4 == 0 && ctx.opt("Private mode") != "On" && (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)) {
                 val current = exo.currentPosition.coerceAtLeast(0L)
                 val duration = exo.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
                 val savedPosition = if (duration > 0L && current >= duration - 3000L) 0L else current
