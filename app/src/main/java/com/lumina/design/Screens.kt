@@ -61,6 +61,7 @@ private val settingSpecs = listOf(
     SettingSpec("Subtitles", "Subtitle vertical position", listOf("Normal", "Low", "High"), "Adjust subtitle placement."),
     SettingSpec("Subtitles", "Preferred subtitle language", listOf("System", "English", "Hindi", "Odia", "None"), "Preferred subtitle language."),
     SettingSpec("Library", "Default library view", listOf("Folders", "Videos", "Recent"), "Choose the initial library tab."),
+    SettingSpec("Library", "Home thumbnail size", listOf("Compact", "Comfortable", "Large"), "Adjust the horizontal video thumbnail cards on Home."),
     SettingSpec("Library", "Sort by", listOf("Date added", "Name", "Duration", "Folder"), "Choose default video sorting."),
     SettingSpec("Library", "Sort order", listOf("Descending", "Ascending"), "Choose sort direction."),
     SettingSpec("Library", "Show hidden folders", listOf("On", "Off"), "Include hidden folders in the library."),
@@ -135,7 +136,7 @@ fun applyAccent(name: String) {
     }
 }
 
-@Composable fun SettingsTab(onClear: () -> Unit) {
+@Composable fun SettingsTab(onClear: () -> Unit, onEqualizer: () -> Unit = {}) {
     val ctx = LocalContext.current
     var search by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf("Appearance") }
