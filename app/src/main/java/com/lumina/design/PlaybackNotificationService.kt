@@ -85,6 +85,8 @@ class PlaybackNotificationService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setColor(0xFFC6F432)
+            .setColorized(true)
         if (compact) builder.addAction(android.R.drawable.ic_media_rew, "Rewind", actionIntent(PlaybackActionReceiver.REWIND, 1))
         builder.addAction(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "Pause" else "Play", actionIntent(PlaybackActionReceiver.TOGGLE, 2))
         if (compact) builder.addAction(android.R.drawable.ic_media_ff, "Forward", actionIntent(PlaybackActionReceiver.FORWARD, 3))
