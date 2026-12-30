@@ -2,6 +2,8 @@ package com.lumina.design
 
 import android.content.ContentUris
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -36,11 +38,28 @@ fun loadVideos(ctx: Context): List<Video> = runCatching {
     out
 }.getOrDefault(emptyList())
 
-@Composable fun Thumb(uri: Uri, modifier: Modifier) {
+private fun frame(ctx: Context, uri: Uri, atMs: Long): Bitmap? {
+    val reader = MediaMetadataRetriever()
+    return try {
+        reader.setDataSource(ctx, uri)
+        reader.getFrameAtTime(atMs.coerceAtLeast(1000L) * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let {
+            val width = minOf(it.width, 720)
+            Bitmap.createScaledBitmap(it, width, (it.height * width / it.width).coerceAtLeast(1), true)
+        }
+    } catch (e: Exception) {
+        null
+    } finally {
+        reader.release()
+    }
+}
+
+/** atMs > 0 shows the frame where playback stopped. */
+@Composable fun Thumb(uri: Uri, modifier: Modifier, atMs: Long = 0L) {
     val ctx = LocalContext.current
-    val bitmap by produceState<android.graphics.Bitmap?>(null, uri) {
+    val bitmap by produceState<Bitmap?>(null, uri, atMs) {
         value = withContext(Dispatchers.IO) {
-            if (Build.VERSION.SDK_INT >= 29) runCatching { ctx.contentResolver.loadThumbnail(uri, Size(720, 720), null) }.getOrNull() else null
+            val system = if (atMs == 0L && Build.VERSION.SDK_INT >= 29) runCatching { ctx.contentResolver.loadThumbnail(uri, Size(720, 720), null) }.getOrNull() else null
+            system ?: frame(ctx, uri, atMs)
         }
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Card), contentAlignment = Alignment.Center) {

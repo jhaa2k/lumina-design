@@ -30,10 +30,23 @@ import kotlinx.coroutines.withContext
 
 var Bg by mutableStateOf(Color(0xFF0B0B0E))
 var Card by mutableStateOf(Color(0xFF1C1C22))
-var Lime by mutableStateOf(Color(0xFFB69CFF))
+var Lime by mutableStateOf(Color(0xFFC6F432))
 val Glass = Color(0xD11A1A1F)
-val Muted = Color(0xFF9A9AA2)
+val Muted = Color(0xFF85858F)
 val Poppins = FontFamily(Font(R.font.poppins_regular), Font(R.font.poppins_semibold, FontWeight.SemiBold), Font(R.font.poppins_bold, FontWeight.Bold))
+
+private fun TextStyle.poppins() = copy(fontFamily = Poppins)
+
+/** Buttons, dialogs, menus and text fields take their font from here. */
+private fun poppinsType() = Typography().run {
+    Typography(
+        displayLarge.poppins(), displayMedium.poppins(), displaySmall.poppins(),
+        headlineLarge.poppins(), headlineMedium.poppins(), headlineSmall.poppins(),
+        titleLarge.poppins(), titleMedium.poppins(), titleSmall.poppins(),
+        bodyLarge.poppins(), bodyMedium.poppins(), bodySmall.poppins(),
+        labelLarge.poppins(), labelMedium.poppins(), labelSmall.poppins(),
+    )
+}
 
 private fun Intent.videoUri(): Uri? = when (action) {
     Intent.ACTION_VIEW -> data
@@ -49,8 +62,8 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
-        if (!settings().contains("Accent color")) settings().edit().putString("Accent color", "Violet").apply()
-        applyAccent(settings().getString("Accent color", "Violet") ?: "Violet")
+        if (!settings().getBoolean("lime_default", false)) settings().edit().putString("Accent color", "Lime").putBoolean("lime_default", true).apply()
+        applyAccent(settings().getString("Accent color", "Lime") ?: "Lime")
         when (settings().getString("Theme mode", "Dark")) {
             "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
             "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
@@ -58,8 +71,12 @@ class MainActivity : ComponentActivity() {
         }
         if (b == null) video = intent.videoUri()
         setContent {
-            MaterialTheme(darkColorScheme(primary = Lime, onPrimary = Bg, secondaryContainer = Card)) {
-                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins, color = if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White)) {
+            val light = Bg == Color(0xFFF4F5F0)
+            val text = if (light) Color(0xFF17181B) else Color.White
+            val colors = if (light) lightColorScheme(primary = Lime, onPrimary = Ink, secondaryContainer = Card, surface = Card, onSurface = text)
+                else darkColorScheme(primary = Lime, onPrimary = Ink, secondaryContainer = Card, surface = Card, onSurface = text)
+            MaterialTheme(colorScheme = colors, typography = poppinsType()) {
+                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins, color = text), LocalContentColor provides text) {
                     val current = video
                     if (current != null) key(current) { Player(current) { video = null } }
                     else Home { video = it }
@@ -89,10 +106,16 @@ class MainActivity : ComponentActivity() {
     var videos by remember { mutableStateOf(emptyList<Video>()) }
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(play) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            // Keeps the thumbnail and Resume working after the app restarts.
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            play(uri)
+        }
+    }
     LaunchedEffect(Unit) { ask.launch(permission) }
     LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
-    val recent = remember(videos, refresh) { ctx.history().getString("recent", "")!!.replace("\\n", "\n").split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
+    val recent = remember(videos, refresh, tab) { ctx.history().getString("recent", "")!!.split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
     val libraryVideos = remember(videos) { if (ctx.opt("Show hidden folders") == "On") videos else videos.filterNot { it.folder.startsWith(".") || it.name.startsWith(".") } }
     val sorted = remember(libraryVideos, tab) {
         val result = when (ctx.opt("Sort by")) {
@@ -110,9 +133,9 @@ class MainActivity : ComponentActivity() {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
                 when (tab) {
-                    "Home" -> item { LuminaHome(videos, recent, play) { pick.launch(arrayOf("video/*")) } }
+                    "Home" -> item { LuminaHome(videos, play) { pick.launch(arrayOf("video/*")) } }
                     "Library" -> {
-                        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip("Refresh") { ask.launch(permission) } } }
+                        item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip("Refresh") { ask.launch(permission) } } }
                         item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }) }
                         val inside = folder
                         if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
@@ -130,9 +153,9 @@ class MainActivity : ComponentActivity() {
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).background(Color(0xF216161B), CircleShape).border(1.dp, Color(0x14FFFFFF), CircleShape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("Home" to Icons.Outlined.Home, "Library" to Icons.Outlined.Folder, "Settings" to Icons.Outlined.Tune).forEach { (n, i) ->
                 val on = tab == n
-                Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color.Transparent).clickable { tab = n; folder = null }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(i, n, tint = if (on) Color(0xFF0B0B0E) else Color(0xB3FFFFFF))
-                    if (on) Text("  $n", color = Color(0xFF0B0B0E), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.clip(CircleShape).background(if (on) Lime else Color.Transparent).clickable { tab = n; folder = null }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(i, n, tint = if (on) Ink else Color(0xB3FFFFFF))
+                    if (on) Text("  $n", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -152,7 +175,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun Chip(t: String, on: Boolean = false, click: () -> Unit) {
     Box(Modifier.clip(CircleShape).background(if (on) Lime else Card).clickable(onClick = click).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Text(t, color = if (on) Bg else Color.White, fontSize = 12.sp)
+        Text(t, color = if (on) Ink else LocalContentColor.current, fontSize = 12.sp)
     }
 }
 
