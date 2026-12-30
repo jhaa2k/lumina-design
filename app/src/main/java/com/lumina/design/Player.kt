@@ -151,7 +151,7 @@ private fun orientation(name: String) = when (name) {
                 editor.putLong(id, if (p >= threshold * 1000 && (duration == 0L || p < duration - 3000)) p else 0L)
             }
             val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull() ?: 20
-            val oldRecent = prefs.getString("recent", "")?.split("\n").orEmpty()
+            val oldRecent = prefs.getString("recent", "")?.replace("\\n", "\n")?.split("\n").orEmpty()
             val recent = (listOf(id) + oldRecent).filter { it.isNotBlank() }.distinct().take(recentLimit)
             editor.putString("recent", recent.joinToString("\n"))
             editor.apply()
