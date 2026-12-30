@@ -183,7 +183,13 @@ private fun orientation(name: String) = when (name) {
     BackHandler { if (!locked) close() }
 
     fun jump(ms: Long) {
-        exo.seekTo((exo.currentPosition + ms).coerceAtLeast(0))
+        if (!exo.isCurrentMediaItemSeekable) {
+            hud = "Seeking is unavailable for this video"
+            return
+        }
+        val duration = exo.duration
+        val target = (exo.currentPosition + ms).coerceAtLeast(0L).let { if (duration > 0) it.coerceAtMost(duration) else it }
+        exo.seekTo(target)
         hud = if (ms > 0) "+${ms / 1000} seconds" else "${ms / 1000} seconds"
     }
 
