@@ -62,10 +62,11 @@ import androidx.compose.ui.unit.sp
                 ctx.startActivity(Intent.createChooser(share, "Share video"))
             })
             DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; renameDialog = true })
-            DropdownMenuItem(text = { Text("Hide from library") }, leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) }, onClick = {
+            val hiddenNow = video.uri.toString() in ctx.settings().getStringSet("hidden_videos", emptySet()).orEmpty()
+            DropdownMenuItem(text = { Text(if (hiddenNow) "Show in library" else "Hide from library") }, leadingIcon = { Icon(if (hiddenNow) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, null) }, onClick = {
                 menu = false
                 val hidden = ctx.settings().getStringSet("hidden_videos", emptySet()).orEmpty().toMutableSet()
-                hidden.add(video.uri.toString())
+                if (hiddenNow) hidden.remove(video.uri.toString()) else hidden.add(video.uri.toString())
                 ctx.settings().edit().putStringSet("hidden_videos", hidden).apply()
                 onChanged()
             })
