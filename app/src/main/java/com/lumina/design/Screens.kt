@@ -65,6 +65,7 @@ private val settingSpecs = listOf(
     SettingSpec("Library", "Sort by", listOf("Date added", "Name", "Duration", "Folder"), "Choose default video sorting."),
     SettingSpec("Library", "Sort order", listOf("Descending", "Ascending"), "Choose sort direction."),
     SettingSpec("Library", "Show hidden folders", listOf("On", "Off"), "Include hidden folders in the library."),
+    SettingSpec("Library", "Show hidden videos", listOf("On", "Off"), "Include videos hidden with the three-dot menu."),
     SettingSpec("Library", "Show file extensions", listOf("On", "Off"), "Show filename extensions."),
     SettingSpec("Library", "Remember library tab", listOf("On", "Off"), "Restore the last selected library tab."),
     SettingSpec("History", "Maximum recent videos", listOf("10", "20", "50", "100"), "Limit recent video history."),
