@@ -187,12 +187,15 @@ private fun orientation(name: String) = when (name) {
             durationMs = exo.duration
             playing = exo.playWhenReady
             if (++checkpoint % 16 == 0 && ctx.opt("Private mode") != "On") {
+                val current = exo.currentPosition
+                val duration = exo.duration.coerceAtLeast(0L)
+                val savedPosition = if (duration > 0 && current >= duration - 3000L) 0L else current
                 val edit = prefs.edit()
                     .putString("last_uri", uri.toString())
                     .putString("last_title", title)
-                    .putLong("last_duration", exo.duration.coerceAtLeast(0L))
-                    .putLong("last_position", exo.currentPosition)
-                if (ctx.opt("Resume playback") == "On") edit.putLong(uri.toString(), exo.currentPosition)
+                    .putLong("last_duration", duration)
+                    .putLong("last_position", savedPosition)
+                if (ctx.opt("Resume playback") == "On") edit.putLong(uri.toString(), savedPosition)
                 edit.apply()
             }
             delay(250)
