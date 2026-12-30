@@ -190,8 +190,8 @@ private fun orientation(name: String) = when (name) {
                         landscape = !landscape
                         activity.requestedOrientation = orientation(if (landscape) "Landscape" else "Portrait")
                     }
-                    Round(Icons.Outlined.PictureInPicture, "Picture in picture") { controls = false; activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
-                    Round(Icons.Outlined.Lock, "Lock") { locked = true }
+                    if (showPip) Round(Icons.Outlined.PictureInPicture, "Picture in picture") { controls = false; activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
+                    if (showLock) Round(Icons.Outlined.Lock, "Lock") { locked = true }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
                     Round(Icons.Outlined.FastRewind, "Rewind") { jump(-step) }
