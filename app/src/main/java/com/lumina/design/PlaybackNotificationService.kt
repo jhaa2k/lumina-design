@@ -76,7 +76,7 @@ class PlaybackNotificationService : Service() {
         val playing = player?.isPlaying == true
         val compact = applicationContext.settings().getString("Notification buttons", "Play/Pause + Seek") != "Play/Pause only"
         val builder = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(if (applicationContext.settings().getString("Show video title", "On") == "On") activeTitle else "Lumina")
             .setContentText(if (playing) "Now playing" else "Playback paused")
             .setContentIntent(PendingIntent.getActivity(this, 10, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -100,6 +100,8 @@ class PlaybackNotificationService : Service() {
             getSystemService(NotificationManager::class.java).notify(ID, buildNotification())
         }
     }
+
+    override fun onDestroy() { stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
