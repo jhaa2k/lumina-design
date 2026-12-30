@@ -39,13 +39,62 @@ private val settingSpecs = listOf(
     SettingSpec("History", "Continue watching", listOf("On", "Off"), "Show recent videos on the home screen."),
     SettingSpec("Controls", "Show lock button", listOf("On", "Off"), "Show the player lock control."),
     SettingSpec("Controls", "Show picture-in-picture", listOf("On", "Off"), "Show the PiP control in the player."),
-    SettingSpec("Controls", "Show sleep timer", listOf("On", "Off"), "Show the sleep timer in the player dock.")
+    SettingSpec("Controls", "Show sleep timer", listOf("On", "Off"), "Show the sleep timer in the player dock."),
+    SettingSpec("Controls", "Show subtitle control", listOf("On", "Off"), "Show subtitle selection in the player dock."),
+    SettingSpec("Controls", "Show audio control", listOf("On", "Off"), "Show audio track selection in the player dock."),
+    SettingSpec("Controls", "Show aspect ratio control", listOf("On", "Off"), "Show fit, crop and stretch control."),
+    SettingSpec("Controls", "Show playback speed control", listOf("On", "Off"), "Show playback speed control."),
+    SettingSpec("Controls", "Show rewind and forward", listOf("On", "Off"), "Show seek buttons around play and pause."),
+    SettingSpec("Playback", "Start playback automatically", listOf("On", "Off"), "Automatically start when a video opens."),
+    SettingSpec("Playback", "Remember playback speed", listOf("On", "Off"), "Reuse the last selected playback speed."),
+    SettingSpec("Playback", "Playback pitch", listOf("Normal", "Preserve pitch"), "Choose pitch behaviour when changing speed."),
+    SettingSpec("Playback", "Audio focus", listOf("Pause on interruption", "Keep playing"), "Control playback during audio interruptions."),
+    SettingSpec("Playback", "Resume threshold", listOf("0 seconds", "5 seconds", "10 seconds", "30 seconds"), "Ignore short positions when saving resume."),
+    SettingSpec("Playback", "Skip intro seconds", listOf("0", "5", "10", "15", "30"), "Optional opening skip preference."),
+    SettingSpec("Playback", "Skip outro seconds", listOf("0", "5", "10", "15", "30"), "Optional end skip preference."),
+    SettingSpec("Gestures", "Double-tap interval", listOf("5", "10", "15", "30"), "Seek distance for double-tap gestures."),
+    SettingSpec("Gestures", "Volume gesture side", listOf("Right", "Left"), "Choose the side used for volume gestures."),
+    SettingSpec("Gestures", "Brightness gesture side", listOf("Left", "Right"), "Choose the side used for brightness gestures."),
+    SettingSpec("Gestures", "Haptic feedback", listOf("On", "Off"), "Vibrate for supported player interactions."),
+    SettingSpec("Gestures", "Prevent accidental touches", listOf("On", "Off"), "Reduce accidental touch actions."),
+    SettingSpec("Video", "Video scaling", listOf("Fit", "Crop", "Stretch"), "Choose how video fills the screen."),
+    SettingSpec("Video", "Screen rotation", listOf("Auto", "Landscape", "Portrait", "Follow system"), "Choose automatic or fixed rotation."),
+    SettingSpec("Video", "Screen brightness", listOf("Remember", "System default"), "Choose brightness restore behaviour."),
+    SettingSpec("Video", "Hardware decoder", listOf("Auto", "Prefer hardware", "Prefer software"), "Decoder preference; Auto uses Media3 defaults."),
+    SettingSpec("Video", "Frame rate matching", listOf("Off", "On"), "Request display frame-rate matching where supported."),
+    SettingSpec("Audio", "Audio output", listOf("System default", "Stereo", "Mono"), "Choose output channel mode."),
+    SettingSpec("Audio", "Volume boost", listOf("100%", "110%", "125%", "150%"), "Amplification preference for compatible playback."),
+    SettingSpec("Audio", "Audio delay (ms)", listOf("-500", "-250", "0", "250", "500"), "Adjust audio timing relative to video."),
+    SettingSpec("Audio", "Audio passthrough", listOf("Auto", "Off"), "Allow compatible device audio output."),
+    SettingSpec("Subtitles", "Subtitle size", listOf("Small", "Normal", "Large", "Extra large"), "Change subtitle text size."),
+    SettingSpec("Subtitles", "Subtitle text color", listOf("White", "Yellow", "Lime", "Cyan"), "Choose subtitle text color."),
+    SettingSpec("Subtitles", "Subtitle background", listOf("Transparent", "Black", "Dark", "None"), "Choose subtitle background style."),
+    SettingSpec("Subtitles", "Subtitle edge", listOf("None", "Outline", "Drop shadow"), "Improve subtitle readability."),
+    SettingSpec("Subtitles", "Subtitle vertical position", listOf("Low", "Normal", "High"), "Adjust subtitle placement."),
+    SettingSpec("Subtitles", "Subtitle sync (ms)", listOf("-1000", "-500", "0", "500", "1000"), "Offset subtitle timing."),
+    SettingSpec("Subtitles", "Preferred subtitle language", listOf("System", "English", "Hindi", "Odia", "None"), "Preferred subtitle language."),
+    SettingSpec("Library", "Default library view", listOf("Folders", "Videos", "Recent"), "Choose the initial library tab."),
+    SettingSpec("Library", "Sort by", listOf("Date added", "Name", "Duration", "Size"), "Choose default video sorting."),
+    SettingSpec("Library", "Sort order", listOf("Descending", "Ascending"), "Choose sort direction."),
+    SettingSpec("Library", "Show hidden folders", listOf("On", "Off"), "Include hidden folders in the library."),
+    SettingSpec("Library", "Show file extensions", listOf("On", "Off"), "Show filename extensions."),
+    SettingSpec("Library", "Remember library tab", listOf("On", "Off"), "Restore the last selected library tab."),
+    SettingSpec("History", "Maximum recent videos", listOf("10", "20", "50", "100"), "Limit recent video history."),
+    SettingSpec("History", "Clear history on exit", listOf("On", "Off"), "Clear recent history when leaving the app."),
+    SettingSpec("Appearance", "Player controls style", listOf("Glass", "Solid", "Minimal"), "Choose player overlay surface style."),
+    SettingSpec("Appearance", "Corner radius", listOf("12", "16", "20", "24"), "Set card and popup corner radius."),
+    SettingSpec("Appearance", "Animation", listOf("On", "Off"), "Enable or reduce interface animations."),
+    SettingSpec("Appearance", "Compact layout", listOf("On", "Off"), "Use tighter spacing in lists and settings."),
+    SettingSpec("Notifications", "Playback notification", listOf("On", "Off"), "Show media controls in notification shade."),
+    SettingSpec("Notifications", "Notification buttons", listOf("Play/Pause + Seek", "Play/Pause only"), "Choose notification playback actions."),
+    SettingSpec("Notifications", "Show video title", listOf("On", "Off"), "Show current video title in notification."),
+    SettingSpec("Notifications", "Notification priority", listOf("Default", "Low"), "Choose notification interruption level.")
 )
 
 fun Context.settings() = getSharedPreferences("settings", Context.MODE_PRIVATE)
 fun Context.history() = getSharedPreferences("lumina", Context.MODE_PRIVATE)
 fun Context.opt(title: String): String = settings().getString(title, null) ?: settingSpecs.firstOrNull { it.title == title }?.values?.firstOrNull() ?: when (title) {
-    "Resume playback", "Loop by default", "Double-tap seek", "Swipe to seek", "Brightness swipe", "Volume swipe", "Keep screen on", "Continue watching", "Show lock button", "Show picture-in-picture", "Show sleep timer" -> "On"
+    "Resume playback", "Loop by default", "Double-tap seek", "Swipe to seek", "Brightness swipe", "Volume swipe", "Keep screen on", "Continue watching", "Show lock button", "Show picture-in-picture", "Show sleep timer", "Show subtitle control", "Show audio control", "Show aspect ratio control", "Show playback speed control", "Show rewind and forward", "Start playback automatically", "Remember playback speed", "Haptic feedback", "Prevent accidental touches", "Show hidden folders", "Show file extensions", "Remember library tab", "Playback notification", "Show video title", "Animation" -> "On"
     "Private mode" -> "Off"
     else -> "Off"
 }
@@ -63,7 +112,9 @@ fun applyAccent(name: String) {
 }
 @Composable fun HomeTab(videos: List<Video>, recent: List<Video>, play: (Uri) -> Unit, pick: () -> Unit) {
     val ctx = LocalContext.current
-    val hero = if (ctx.opt("Resume playback") == "On") recent.firstOrNull() else null
+    val savedUri = ctx.history().getString("last_uri", null)?.let(Uri::parse)
+    val savedHero = savedUri?.let { u -> Video(u, ctx.history().getString("last_title", "Recently played") ?: "Recently played", "Recently played", ctx.history().getLong("last_duration", 0L), 0L) }
+    val hero = if (ctx.opt("Resume playback") == "On") (recent.firstOrNull() ?: savedHero) else null
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Box(Modifier.fillMaxWidth().height(380.dp).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xFF4B3B8F), Color(0xFFC0566B), Color(0xFF1A1220))))) {
             if (hero != null) Thumb(hero.uri, Modifier.fillMaxSize())
@@ -184,7 +235,7 @@ fun applyAccent(name: String) {
                 Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22)
                 expanded = "Appearance"; refresh++
             }
-            Text("Only controls connected to the current playback engine are listed. Changes are saved locally and applied when the relevant screen or video is opened.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+            Text("Settings are saved on this device and applied by the relevant player, library and notification controls.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
 }
