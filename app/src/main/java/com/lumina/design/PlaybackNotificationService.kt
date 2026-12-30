@@ -118,7 +118,7 @@ class PlaybackActionReceiver : BroadcastReceiver() {
         val player = PlaybackNotificationService.activePlayer ?: return
         when (intent.action) {
             TOGGLE -> if (player.isPlaying) player.pause() else player.play()
-            REWIND -> player.seekTo((player.currentPosition - 10000L).coerceAtLeast(0L))
+            REWIND -> if (player.isCurrentMediaItemSeekable) player.seekTo((player.currentPosition - 10000L).coerceAtLeast(0L))
             FORWARD -> if (player.isCurrentMediaItemSeekable) player.seekTo((player.currentPosition + 10000L).coerceAtMost(player.duration.coerceAtLeast(0L)))
         }
         PlaybackNotificationService.refresh(context, player, PlaybackNotificationService.activeTitle)
