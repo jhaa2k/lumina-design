@@ -39,6 +39,7 @@ import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.CaptionStyleCompat
 import kotlinx.coroutines.delay
 
 private val Dark = Color(0xAD19191C)
@@ -178,7 +179,18 @@ private fun orientation(name: String) = when (name) {
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView({ PlayerView(it).apply { useController = false; player = exo; keepScreenOn = it.opt("Keep screen on") == "On" } }, Modifier.fillMaxSize(), update = { it.resizeMode = modes[resize].first })
+        AndroidView({ PlayerView(it).apply {
+            useController = false
+            player = exo
+            keepScreenOn = ctx.opt("Keep screen on") == "On"
+            subtitleView?.setApplyEmbeddedStyles(false)
+            val subtitleSize = when (ctx.opt("Subtitle size")) { "Small" -> 14f; "Large" -> 22f; "Extra large" -> 28f; else -> 18f }
+            subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleSize)
+            val foreground = when (ctx.opt("Subtitle text color")) { "Yellow" -> android.graphics.Color.YELLOW; "Lime" -> android.graphics.Color.rgb(198,244,50); "Cyan" -> android.graphics.Color.CYAN; else -> android.graphics.Color.WHITE }
+            val background = when (ctx.opt("Subtitle background")) { "Black" -> android.graphics.Color.BLACK; "Dark" -> android.graphics.Color.DKGRAY; else -> android.graphics.Color.TRANSPARENT }
+            val edge = if (ctx.opt("Subtitle edge") == "Outline") CaptionStyleCompat.EDGE_TYPE_OUTLINE else if (ctx.opt("Subtitle edge") == "Drop shadow") CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW else CaptionStyleCompat.EDGE_TYPE_NONE
+            subtitleView?.setStyle(CaptionStyleCompat(foreground, background, android.graphics.Color.TRANSPARENT, edge, android.graphics.Color.BLACK, null))
+        } }, Modifier.fillMaxSize(), update = { it.resizeMode = modes[resize].first })
         Box(Modifier.fillMaxSize()
             .pointerInput(locked) {
                 detectTapGestures(
