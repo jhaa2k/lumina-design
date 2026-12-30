@@ -50,7 +50,7 @@ fun Context.opt(title: String): String = settings().getString(title, null) ?: se
     else -> "Off"
 }
 
-private fun applyAccent(name: String) {
+fun applyAccent(name: String) {
     Lime = when (name) {
         "Mint" -> Color(0xFF69D6B5)
         "Cyan" -> Color(0xFF54D9E8)
@@ -63,7 +63,7 @@ private fun applyAccent(name: String) {
 }
 @Composable fun HomeTab(videos: List<Video>, recent: List<Video>, play: (Uri) -> Unit, pick: () -> Unit) {
     val ctx = LocalContext.current
-    val hero = recent.firstOrNull()
+    val hero = if (ctx.opt("Resume playback") == "On") recent.firstOrNull() else null
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Box(Modifier.fillMaxWidth().height(380.dp).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xFF4B3B8F), Color(0xFFC0566B), Color(0xFF1A1220))))) {
             if (hero != null) Thumb(hero.uri, Modifier.fillMaxSize())
@@ -78,7 +78,7 @@ private fun applyAccent(name: String) {
             }
         }
         val continueItems = recent.filter { it.uri != hero?.uri }
-        if (continueItems.isNotEmpty()) {
+        if (ctx.opt("Continue watching") == "On" && continueItems.isNotEmpty()) {
             Text("Continue watching", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 continueItems.take(10).forEach { v ->
