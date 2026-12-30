@@ -61,13 +61,13 @@ private fun orientation(name: String) = when (name) {
     val prefs = remember { ctx.history() }
     val audio = remember { ctx.getSystemService(AudioManager::class.java) }
     val title = remember { fileName(ctx, uri) }
-    val step = remember { ctx.opt("Seek step (seconds)").toLong() * 1000 }
+    val step = remember { ctx.opt("Seek step (seconds)").toLongOrNull()?.times(1000) ?: 10000L }
     val hideAfter = remember { ctx.opt("Auto-hide delay (seconds)").toLong() * 1000 }
     val boost = remember { ctx.opt("Long-press speed").toFloatOrNull() }
     val swipeSeek = remember { ctx.opt("Swipe to seek") == "On" }
     val swipeLight = remember { ctx.opt("Brightness swipe") == "On" }
     val swipeVolume = remember { ctx.opt("Volume swipe") == "On" }
-    val doubleTap = remember { ctx.opt("Double-tap seek") == "On" }
+    val doubleTap = remember { ctx.opt("Double-tap seek") == "On" }\n    val showLock = remember { ctx.opt("Show lock button") == "On" }\n    val showPip = remember { ctx.opt("Show picture-in-picture") == "On" }\n    val showSleep = remember { ctx.opt("Show sleep timer") == "On" }
     var speed by remember { mutableFloatStateOf(ctx.opt("Default speed").toFloat()) }
     var loop by remember { mutableStateOf(ctx.opt("Loop by default") == "On") }
     val exo = remember {
@@ -75,7 +75,7 @@ private fun orientation(name: String) = when (name) {
             setAudioAttributes(AudioAttributes.DEFAULT, true)
             setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(uri))
-            if (ctx.opt("Resume playback") == "On") seekTo(prefs.getLong(uri.toString(), 0L))
+            if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") seekTo(prefs.getLong(uri.toString(), 0L))
             setPlaybackSpeed(speed)
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             prepare()
@@ -213,7 +213,7 @@ private fun orientation(name: String) = when (name) {
                         Dock(Icons.Outlined.ClosedCaption, "Subs") { tracks = C.TRACK_TYPE_TEXT }
                         Dock(Icons.Outlined.Speaker, "Audio") { tracks = C.TRACK_TYPE_AUDIO }
                         Dock(Icons.Outlined.Repeat, if (loop) "Loop on" else "Loop") { loop = !loop; exo.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
-                        Dock(Icons.Outlined.Timer, if (sleep == 0) "Sleep" else "$sleep min") { sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 } }
+                        if (showSleep) Dock(Icons.Outlined.Timer, if (sleep == 0) "Sleep" else "$sleep min") { sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 } }
                     }
                 }
             }
