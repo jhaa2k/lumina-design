@@ -221,20 +221,23 @@ private fun orientation(name: String) = when (name) {
                 if (locked) return@pointerInput
                 var left = false
                 var brightnessGesture = true
+                var volumeGesture = false
                 var level = 0f
                 val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 val brightnessLeft = ctx.opt("Brightness gesture side") == "Left"
+                val volumeLeft = ctx.opt("Volume gesture side") == "Left"
                 detectVerticalDragGestures(onDragStart = {
                     left = it.x < size.width / 2
                     brightnessGesture = left == brightnessLeft
+                    volumeGesture = left == volumeLeft && !brightnessGesture
                     level = if (brightnessGesture) activity.window.attributes.screenBrightness.takeIf { b -> b >= 0 } ?: .5f
                     else audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
                 }) { _, dy ->
-                    if ((brightnessGesture && swipeLight) || (!brightnessGesture && swipeVolume)) {
+                    if ((brightnessGesture && swipeLight) || (volumeGesture && swipeVolume)) {
                         controls = false
                         level = (level - dy / size.height).coerceIn(0f, 1f)
                         if (brightnessGesture) activity.window.attributes = activity.window.attributes.apply { screenBrightness = level }
-                        else audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).toInt(), 0)
+                        else if (volumeGesture) audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).toInt(), 0)
                         hud = "${if (brightnessGesture) "Brightness" else "Volume"} ${(level * 100).toInt()}%"
                     }
                 }
