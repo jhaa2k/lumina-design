@@ -227,4 +227,5 @@ fun applyAccent(name: String) {
             Text("Settings are saved on this device and applied by the relevant player, library and notification controls.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
+    if (showEqualizer) AudioEqualizerDialog { showEqualizer = false }
 }
