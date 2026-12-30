@@ -92,7 +92,7 @@ private fun orientation(name: String) = when (name) {
             setPlaybackSpeed(speed)
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             prepare()
-            play()
+            if (ctx.opt("Start playback automatically") != "Off") play()
         }
     }
     var pos by remember { mutableLongStateOf(0L) }
@@ -129,14 +129,20 @@ private fun orientation(name: String) = when (name) {
             if (ctx.opt("Private mode") == "On") return
             val p = exo.currentPosition
             val id = uri.toString()
+            val duration = exo.duration.coerceAtLeast(0L)
+            val threshold = ctx.opt("Resume threshold").substringBefore(" ").toLongOrNull() ?: 0L
             val editor = prefs.edit()
+                .putString("last_uri", id)
+                .putString("last_title", title)
+                .putLong("last_duration", duration)
+                .putLong("last_position", p)
             if (ctx.opt("Resume playback") == "On") {
-                editor.putLong(id, if (p < exo.duration - 3000 || exo.duration < 0) p else 0L)
+                editor.putLong(id, if (p >= threshold * 1000 && (duration == 0L || p < duration - 3000)) p else 0L)
             }
-            if (ctx.opt("Continue watching") == "On") {
-                val recent = (listOf(id) + prefs.getString("recent", "")!!.split("\\n")).filter { it.isNotBlank() }.distinct().take(20)
-                editor.putString("recent", recent.joinToString("\\n"))
-            }
+            val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull() ?: 20
+            val oldRecent = prefs.getString("recent", "")?.split("\n").orEmpty()
+            val recent = (listOf(id) + oldRecent).filter { it.isNotBlank() }.distinct().take(recentLimit)
+            editor.putString("recent", recent.joinToString("\n"))
             editor.apply()
         }
         val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { save(); exo.pause() } }
