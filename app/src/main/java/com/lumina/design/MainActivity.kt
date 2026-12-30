@@ -1,6 +1,7 @@
 package com.lumina.design
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -45,6 +46,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
+        }
         applyAccent(settings().getString("Accent color", "Lime") ?: "Lime")
         when (settings().getString("Theme mode", "Dark")) {
             "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
