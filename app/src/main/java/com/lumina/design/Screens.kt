@@ -23,7 +23,7 @@ private val settingSpecs = listOf(
     SettingSpec("Appearance", "Theme mode", listOf("Dark", "Light", "AMOLED"), "Change the app surface and text theme."),
     SettingSpec("Appearance", "Accent color", listOf("Lime", "Mint", "Cyan", "Blue", "Violet", "Rose", "Amber"), "Apply an accent to active controls."),
     SettingSpec("Playback", "Resume playback", listOf("On", "Off"), "Restore the saved position for the last video."),
-    SettingSpec("Playback", "Default speed", listOf("0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"), "Playback speed used when a video opens."),
+    SettingSpec("Playback", "Default speed", listOf("1.0", "0.5", "0.75", "1.25", "1.5", "1.75", "2.0"), "Playback speed used when a video opens."),
     SettingSpec("Playback", "Loop by default", listOf("On", "Off"), "Repeat the current video automatically."),
     SettingSpec("Playback", "Seek step (seconds)", listOf("5", "10", "15", "30"), "Jump interval for the rewind and forward buttons."),
     SettingSpec("Playback", "Auto-hide delay (seconds)", listOf("2", "3", "5", "10"), "Delay before playback controls hide."),
@@ -150,7 +150,7 @@ fun applyAccent(name: String) {
                                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(Card)) {
                                             spec.values.forEach { choice ->
                                                 DropdownMenuItem(
-                                                    text = { Text(choice, color = if (choice == value) Lime else Color.White, fontSize = 13.sp) },
+                                                    text = { Text(choice, color = if (choice == value) Lime else if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White, fontSize = 13.sp) },
                                                     onClick = {
                                                         value = choice
                                                         ctx.settings().edit().putString(spec.title, choice).apply()
