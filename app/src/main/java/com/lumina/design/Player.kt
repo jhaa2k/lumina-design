@@ -205,7 +205,7 @@ private fun orientation(name: String) = when (name) {
         }
         var checkpoint = 0
         while (true) {
-            if (audioEffects == null && exo.audioSessionId > 0) audioEffects = runCatching { AudioEffectsController(ctx, exo.audioSessionId) }.getOrNull()
+            if (audioEffects == null && exo.audioSessionId > 0) audioEffects = runCatching { AudioEffectsController(ctx, exo.audioSessionId).also { it.apply() } }.getOrNull()
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
