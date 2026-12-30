@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
     var mode by remember { mutableStateOf(if (ctx.opt("Remember library tab") == "On") ctx.settings().getString("library_tab", ctx.opt("Default library view")) ?: ctx.opt("Default library view") else ctx.opt("Default library view")) }
     var folder by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var gridMode by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var videos by remember { mutableStateOf(emptyList<Video>()) }
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -135,7 +136,7 @@ class MainActivity : ComponentActivity() {
                 when (tab) {
                     "Home" -> item { LuminaHome(videos, play) { pick.launch(arrayOf("video/*")) } }
                     "Library" -> {
-                        item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip("Refresh") { ask.launch(permission) } } }
+                        item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip(if (gridMode) "Grid" else "List", gridMode) { gridMode = !gridMode }; Chip("Refresh") { ask.launch(permission); refresh++ } } }
                         item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }) }
                         val inside = folder
                         if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
@@ -158,17 +159,6 @@ class MainActivity : ComponentActivity() {
                     if (on) Text("  $n", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-        }
-    }
-}
-
-@Composable fun VideoRow(v: Video, play: (Uri) -> Unit) {
-    val ctx = LocalContext.current
-    Row(Modifier.fillMaxWidth().clickable { play(v.uri) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Thumb(v.uri, Modifier.size(96.dp, 60.dp))
-        Column {
-            Text(if (ctx.opt("Show file extensions") == "Off") v.name.substringBeforeLast(".", v.name) else v.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${v.folder} · ${time(v.duration)}", fontSize = 11.sp, color = Muted)
         }
     }
 }
