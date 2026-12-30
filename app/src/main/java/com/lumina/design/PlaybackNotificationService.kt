@@ -88,7 +88,6 @@ class PlaybackNotificationService : Service() {
             .addAction(android.R.drawable.ic_media_rew, "Rewind", actionIntent(PlaybackActionReceiver.REWIND, 1))
             .addAction(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "Pause" else "Play", actionIntent(PlaybackActionReceiver.TOGGLE, 2))
         if (compact) builder.addAction(android.R.drawable.ic_media_ff, "Forward", actionIntent(PlaybackActionReceiver.FORWARD, 3))
-        builder.setStyle(NotificationCompat.MediaStyle().setShowActionsInCompactView(*(if (compact) intArrayOf(0, 1, 2) else intArrayOf(1))))
         return builder.build()
     }
 
