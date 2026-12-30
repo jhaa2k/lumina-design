@@ -27,8 +27,8 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-val Bg = Color(0xFF0B0B0E)
-val Card = Color(0xFF1C1C22)
+var Bg by mutableStateOf(Color(0xFF0B0B0E))
+var Card by mutableStateOf(Color(0xFF1C1C22))
 var Lime by mutableStateOf(Color(0xFFC6F432))
 val Glass = Color(0xD11A1A1F)
 val Muted = Color(0xFF9A9AA2)
@@ -45,10 +45,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        val saved = settings().getString("Accent color", null)?.toULongOrNull()
+        if (saved != null) Lime = Color(saved)
+        when (settings().getString("Theme mode", "Dark")) {
+            "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
+            "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
+            else -> { Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22) }
+        }
         if (b == null) video = intent.videoUri()
         setContent {
             MaterialTheme(darkColorScheme(primary = Lime, onPrimary = Bg, secondaryContainer = Card)) {
-                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins, color = Color.White)) {
+                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins, color = if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White)) {
                     val current = video
                     if (current != null) key(current) { Player(current) { video = null } }
                     else Home { video = it }
