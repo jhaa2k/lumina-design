@@ -153,7 +153,7 @@ private fun orientation(name: String) = when (name) {
             }
         }
         exo.addListener(mediaListener)
-        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { save(); if (ctx.opt("Audio focus") != "Keep playing") exo.pause() } }
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) save() }
         activity.lifecycle.addObserver(observer)
         onDispose {
             save()
@@ -313,13 +313,19 @@ private fun orientation(name: String) = when (name) {
         }
         AlertDialog(
             onDismissRequest = { tracks = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = Card,
+            titleContentColor = if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White,
+            textContentColor = if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White,
+            tonalElevation = 8.dp,
             confirmButton = { TextButton({ tracks = null }) { Text("Close") } },
             title = { Text(if (type == C.TRACK_TYPE_TEXT) "Subtitles" else "Audio track") },
             text = {
                 Column {
+                    if (groups.isEmpty()) Text("No tracks available in this video.", color = Muted, fontSize = 12.sp)
                     groups.forEachIndexed { i, g ->
                         val f = g.getTrackFormat(0)
-                        TextButton({ choose(g) }) { Text((f.label ?: f.language ?: "Track ${i + 1}") + if (g.isSelected) "  ✓" else "") }
+                        TextButton({ choose(g) }) { Text((f.label ?: f.language ?: "Track ${i + 1}") + if (g.isSelected) "  ✓" else "", color = if (g.isSelected) Lime else if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White) }
                     }
                     if (type == C.TRACK_TYPE_TEXT) {
                         TextButton({ choose(null) }) { Text("Off") }
