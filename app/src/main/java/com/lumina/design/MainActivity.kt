@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 
 var Bg by mutableStateOf(Color(0xFF0B0B0E))
 var Card by mutableStateOf(Color(0xFF1C1C22))
-var Lime by mutableStateOf(Color(0xFFC6F432))
+var Lime by mutableStateOf(Color(0xFFB69CFF))
 val Glass = Color(0xD11A1A1F)
 val Muted = Color(0xFF9A9AA2)
 val Poppins = FontFamily(Font(R.font.poppins_regular), Font(R.font.poppins_semibold, FontWeight.SemiBold), Font(R.font.poppins_bold, FontWeight.Bold))
@@ -49,7 +49,8 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
-        applyAccent(settings().getString("Accent color", "Lime") ?: "Lime")
+        if (!settings().contains("Accent color")) settings().edit().putString("Accent color", "Violet").apply()
+        applyAccent(settings().getString("Accent color", "Violet") ?: "Violet")
         when (settings().getString("Theme mode", "Dark")) {
             "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
             "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
@@ -106,10 +107,10 @@ class MainActivity : ComponentActivity() {
 
     Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
         key(tab) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
                 when (tab) {
-                    "Home" -> item { HomeTab(videos, recent, play) { pick.launch(arrayOf("video/*")) } }
+                    "Home" -> item { LuminaHome(videos, recent, play) { pick.launch(arrayOf("video/*")) } }
                     "Library" -> {
                         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip("Refresh") { ask.launch(permission) } } }
                         item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }) }
@@ -126,12 +127,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).background(Color(0xF216161B), CircleShape).border(1.dp, Color(0x1FFFFFFF), CircleShape).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).background(Color(0xF216161B), CircleShape).border(1.dp, Color(0x14FFFFFF), CircleShape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("Home" to Icons.Outlined.Home, "Library" to Icons.Outlined.Folder, "Settings" to Icons.Outlined.Tune).forEach { (n, i) ->
                 val on = tab == n
-                Row(Modifier.clip(CircleShape).background(if (on) Lime else Color.Transparent).clickable { tab = n; folder = null }.padding(horizontal = 15.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(i, n, tint = if (on) Bg else Color.White)
-                    if (on) Text("  $n", color = Bg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color.Transparent).clickable { tab = n; folder = null }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(i, n, tint = if (on) Color(0xFF0B0B0E) else Color(0xB3FFFFFF))
+                    if (on) Text("  $n", color = Color(0xFF0B0B0E), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
