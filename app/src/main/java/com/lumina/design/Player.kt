@@ -90,6 +90,13 @@ private fun orientation(name: String) = when (name) {
             setAudioAttributes(AudioAttributes.DEFAULT, ctx.opt("Audio focus") != "Keep playing")
             volume = playerVolume
             setHandleAudioBecomingNoisy(true)
+            val audioLang = when (ctx.opt("Preferred audio language")) { "English" -> "en"; "Hindi" -> "hi"; "Odia" -> "or"; else -> null }
+            val subtitleLang = when (ctx.opt("Preferred subtitle language")) { "English" -> "en"; "Hindi" -> "hi"; "Odia" -> "or"; else -> null }
+            val trackParams = trackSelectionParameters.buildUpon()
+            if (audioLang != null) trackParams.setPreferredAudioLanguage(audioLang)
+            if (subtitleLang != null) trackParams.setPreferredTextLanguage(subtitleLang)
+            if (ctx.opt("Preferred subtitle language") == "None") trackParams.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            setTrackSelectionParameters(trackParams.build())
             setMediaItem(MediaItem.fromUri(uri))
             if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") seekTo(prefs.getLong(uri.toString(), 0L))
             setPlaybackSpeed(speed)
