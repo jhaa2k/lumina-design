@@ -46,6 +46,6 @@ fun loadVideos(ctx: Context): List<Video> = runCatching {
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Card), contentAlignment = Alignment.Center) {
         val b = bitmap
         if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(Icons.Outlined.Movie, null, tint = Lilac)
+        else Icon(Icons.Outlined.Movie, null, tint = Lime)
     }
 }
