@@ -55,6 +55,34 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
     ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 }.getOrNull() ?: uri.lastPathSegment ?: "Video"
 
+private fun savePlaybackCheckpoint(ctx: Context, uri: Uri, title: String, positionMs: Long, durationMs: Long) {
+    if (ctx.opt("Private mode") == "On") return
+
+    val id = uri.toString()
+    val duration = durationMs.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+    val position = positionMs.coerceAtLeast(0L).let {
+        if (duration > 0L && it >= duration - 3000L) 0L else it
+    }
+    val thresholdMs = (ctx.opt("Resume threshold").substringBefore(" ").toLongOrNull()?.coerceAtLeast(0L) ?: 0L)
+        .coerceAtMost(Long.MAX_VALUE / 1000L) * 1000L
+    val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull()?.coerceAtLeast(1) ?: 20
+    val prefs = ctx.history()
+    val recent = (listOf(id) + prefs.getString("recent", "").orEmpty().split("\n"))
+        .filter { it.isNotBlank() }
+        .distinct()
+        .take(recentLimit)
+    val editor = prefs.edit()
+        .putString("last_uri", id)
+        .putString("last_title", title)
+        .putLong("last_duration", duration)
+        .putLong("last_position", position)
+        .putString("recent", recent.joinToString("\n"))
+    if (ctx.opt("Resume playback") == "On") {
+        editor.putLong(id, if (position >= thresholdMs) position else 0L)
+    }
+    editor.apply()
+}
+
 private fun orientation(name: String) = when (name) {
     "Portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     "Landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -123,6 +151,9 @@ private fun orientation(name: String) = when (name) {
         }
     }
     var audioEffects by remember { mutableStateOf<AudioEffectsController?>(null) }
+    var playbackStarted by remember(uri) {
+        mutableStateOf(exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)
+    }
     var pos by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(C.TIME_UNSET) }
     var playing by remember { mutableStateOf(true) }
@@ -154,42 +185,34 @@ private fun orientation(name: String) = when (name) {
         bars.hide(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = orientation(ctx.opt("Orientation"))
         fun save() {
-            if (ctx.opt("Private mode") == "On") return
-            // Never overwrite a valid checkpoint with the initial 0 ms while the
-            // decoder is preparing/rebuffering or after the player has gone idle.
-            if (exo.playbackState != Player.STATE_READY && exo.playbackState != Player.STATE_ENDED) return
-            val id = uri.toString()
-            val duration = exo.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
-            val rawPosition = exo.currentPosition.coerceAtLeast(0L)
-            val p = if (duration > 0L && rawPosition >= duration - 3000L) 0L else rawPosition
-            val threshold = ctx.opt("Resume threshold").substringBefore(" ").toLongOrNull() ?: 0L
-            val editor = prefs.edit()
-                .putString("last_uri", id)
-                .putString("last_title", title)
-                .putLong("last_duration", duration)
-                .putLong("last_position", p)
-            if (ctx.opt("Resume playback") == "On") {
-                editor.putLong(id, if (p >= threshold * 1000L) p else 0L)
-            }
-            val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull() ?: 20
-            val oldRecent = prefs.getString("recent", "")?.replace("\\n", "\n")?.split("\n").orEmpty()
-            val recent = (listOf(id) + oldRecent).filter { it.isNotBlank() }.distinct().take(recentLimit)
-            editor.putString("recent", recent.joinToString("\n"))
-            editor.apply()
+            if (!playbackStarted || exo.currentMediaItem == null) return
+            savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration)
         }
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
+        var initialResumeChecked = resumePosition <= 0L
         val mediaListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) save()
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) playbackStarted = true
                 // Re-assert the checkpoint once the source has a real timeline. Some
                 // content providers ignore the initial start position until READY.
-                if (playbackState == Player.STATE_READY && resumePosition > 0L && exo.isCurrentMediaItemSeekable && exo.currentPosition < resumePosition - 1500L) {
-                    exo.seekTo(resumePosition)
+                if (playbackState == Player.STATE_READY && !initialResumeChecked) {
+                    initialResumeChecked = true
+                    if (exo.isCurrentMediaItemSeekable && exo.currentPosition < resumePosition - 1500L) {
+                        exo.seekTo(resumePosition)
+                    }
                 }
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
+            }
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                save()
             }
         }
         exo.addListener(mediaListener)
@@ -219,17 +242,10 @@ private fun orientation(name: String) = when (name) {
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
-            if (++checkpoint % 4 == 0 && ctx.opt("Private mode") != "On" && (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)) {
-                val current = exo.currentPosition.coerceAtLeast(0L)
-                val duration = exo.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
-                val savedPosition = if (duration > 0L && current >= duration - 3000L) 0L else current
-                val edit = prefs.edit()
-                    .putString("last_uri", uri.toString())
-                    .putString("last_title", title)
-                    .putLong("last_duration", duration)
-                    .putLong("last_position", savedPosition)
-                if (ctx.opt("Resume playback") == "On") edit.putLong(uri.toString(), savedPosition)
-                edit.apply()
+            if (++checkpoint % 4 == 0 && playbackStarted &&
+                (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)
+            ) {
+                savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration)
             }
             delay(250)
         }
