@@ -473,8 +473,8 @@ private fun orientation(name: String) = when (name) {
             onDismissRequest = { tracks = null },
             shape = RoundedCornerShape(24.dp),
             containerColor = Card,
-            titleContentColor = if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White,
-            textContentColor = if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 8.dp,
             confirmButton = { TextButton({ tracks = null }) { Text("Close") } },
             title = { Text(if (type == C.TRACK_TYPE_TEXT) "Subtitles" else "Audio track") },
@@ -483,7 +483,7 @@ private fun orientation(name: String) = when (name) {
                     if (groups.isEmpty()) Text("No tracks available in this video.", color = Muted, fontSize = 12.sp)
                     groups.forEachIndexed { i, g ->
                         val f = g.getTrackFormat(0)
-                        TextButton({ choose(g) }) { Text((f.label ?: f.language ?: "Track ${i + 1}") + if (g.isSelected) "  ✓" else "", color = if (g.isSelected) Lime else if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White) }
+                        TextButton({ choose(g) }) { Text((f.label ?: f.language ?: "Track ${i + 1}") + if (g.isSelected) "  ✓" else "", color = if (g.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     if (type == C.TRACK_TYPE_TEXT) {
                         TextButton({ choose(null) }) { Text("Off") }
