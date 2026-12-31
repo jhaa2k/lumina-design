@@ -18,105 +18,63 @@ import androidx.compose.ui.unit.*
 
 val Ink = Color(0xFF0B0B0E)
 
-@Composable fun LuminaHome(videos: List<Video>, play: (Uri) -> Unit, pick: () -> Unit) {
+@Composable fun LuminaHome(videos: List<Video>, play: (Uri) -> Unit, pick: () -> Unit, changed: () -> Unit, allow: () -> Unit) {
+    val ctx = LocalContext.current
+    var version by remember { mutableIntStateOf(0) }
+    // The player saves as it closes, so read history again after the first frame.
+    LaunchedEffect(Unit) {
+        val last = ctx.history().getString("last_speed", null)
+        if (last != null && ctx.opt("Remember playback speed") == "On") ctx.settings().edit().putString("Default speed", last).apply()
+        version++
+    }
+    key(version) { HomeContent(videos, play, pick, changed, allow) }
+}
+
+@Composable private fun HomeContent(videos: List<Video>, play: (Uri) -> Unit, pick: () -> Unit, changed: () -> Unit, allow: () -> Unit) {
     val ctx = LocalContext.current
     val history = ctx.history()
-        val enabled = ctx.opt("Private mode") != "On" && ctx.opt("Resume playback") == "On"
-        val savedUri = history.getString("last_uri", null)?.let(Uri::parse)
-        val savedPosition = savedUri?.let { history.getLong(it.toString(), history.getLong("last_position", 0L)) } ?: 0L
-        val savedDuration = history.getLong("last_duration", 0L)
-        val savedTitle = history.getString("last_title", null) ?: "Recently played"
-        val savedVideo = savedUri?.let { uri ->
-            videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L)
-        }?.takeIf { savedPosition > 0L && (savedDuration <= 0L || savedPosition < savedDuration - 5000L) }
-        val incomplete = if (enabled) history.getString("recent", "").orEmpty().split("\n")
-            .filter { it.isNotBlank() }.mapNotNull { raw ->
-                val uri = Uri.parse(raw)
-                val v = videos.find { it.uri == uri }
-                val pos = history.getLong(raw, 0L)
-                v?.takeIf { pos > 0L && (it.duration <= 0L || pos < it.duration - 5000L) }
-            }.distinctBy { it.uri } else emptyList()
-        val hero = savedVideo ?: incomplete.firstOrNull()
-        val position = hero?.let { history.getLong(it.uri.toString(), if (it.uri == savedUri) savedPosition else 0L) } ?: 0L
-        val remaining = (hero?.duration ?: 0L) - position
-        val thumbnailWidth = when (ctx.opt("Home thumbnail size")) { "Compact" -> 132.dp; "Large" -> 190.dp; else -> 158.dp }
-        Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = .28f), Card, Color(0xFF15151A))))) {
-                if (hero != null) {
-                    Thumb(hero.uri, Modifier.fillMaxSize(), position)
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0000000)))))
-                } else {
-                    Icon(Icons.Outlined.Movie, null, Modifier.align(Alignment.Center).size(76.dp), tint = Lime.copy(alpha = .65f))
-                }
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp)) {
-                    Text(if (hero != null) "RESUME VIDEO" else "YOUR VIDEO LIBRARY", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(hero?.name ?: "Ready when you are", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        if (hero == null) "Choose a video from your device to start watching"
-                        else if (remaining > 0L) "${time(position)} watched · ${time(remaining)} left"
-                        else "Continue from where you stopped",
-                        color = Color(0xFFD0D0D5), fontSize = 11.sp
-                    )
-                    if (hero != null && hero.duration > 0L) {
-                        Spacer(Modifier.height(10.dp))
-                        LinearProgressIndicator({ (position.toFloat() / hero.duration).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(3.dp).clip(CircleShape), color = Lime, trackColor = Color.White.copy(alpha = .25f))
-                    }
-                    Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(Lime).clickable { if (hero != null) play(hero.uri) else pick() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), Ink)
-                        Spacer(Modifier.width(7.dp))
-                        Text(if (hero != null) "Resume watching" else "Pick a video", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+    val allowed = ctx.opt("Private mode") != "On"
+    fun position(v: Video) = history.getLong(v.uri.toString(), 0L)
+    val recent = if (allowed) history.getString("recent", "").orEmpty().split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } else emptyList()
+    val saved = history.getString("last_uri", null)?.takeIf { allowed && it !in ctx.hidden() }?.let { u ->
+        videos.find { it.uri.toString() == u }
+            ?: if (u.startsWith("content://media/")) null else Video(Uri.parse(u), history.getString("last_title", null) ?: "Recently played", "", history.getLong("last_duration", 0L), 0L)
+    }
+    // Unfinished videos come first, then the last one played, then the newest on the phone.
+    val hero = saved?.takeIf { position(it) > 0 } ?: recent.firstOrNull { position(it) > 0 } ?: saved ?: recent.firstOrNull() ?: videos.firstOrNull()
+    val at = if (hero != null && allowed) position(hero) else 0L
+    val played = hero != null && (hero.uri == saved?.uri || recent.any { it.uri == hero.uri })
+    var size by remember { mutableStateOf(ctx.settings().getString("thumb_size", "M") ?: "M") }
 
-            if (enabled && incomplete.isNotEmpty() && ctx.opt("Continue watching") == "On") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Continue watching", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("${incomplete.size} videos", color = Muted, fontSize = 11.sp)
+    Column {
+        Box(Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = .45f), Card)))) {
+            if (hero != null) Thumb(hero.uri, Modifier.fillMaxSize().clickable { play(hero.uri) }, at)
+            val shape = RoundedCornerShape(20.dp)
+            Column(Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth().background(Color(0xD91A1A1F), shape).border(1.dp, Color(0x1AFFFFFF), shape).padding(14.dp)) {
+                Text(if (hero == null) "Start watching" else if (at > 0) "Continue watching" else if (played) "Last played" else "Suggested for you", color = Lime, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(hero?.name ?: "Pick a video", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (hero != null) Text(if (at > 0 && hero.duration > at) "${time(at)} watched · ${time(hero.duration - at)} left" else time(hero.duration), color = Color(0xFFA0A0A8), fontSize = 12.sp)
+                if (hero != null && at > 0 && hero.duration > 0) LinearProgressIndicator({ (at.toFloat() / hero.duration).coerceIn(0f, 1f) }, Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp), color = Lime, trackColor = Color(0x33FFFFFF))
+                Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(Lime).clickable { if (hero != null) play(hero.uri) else pick() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), Ink)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (at > 0) "Resume" else "Play", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    incomplete.take(12).forEach { v ->
-                        val at = history.getLong(v.uri.toString(), 0L)
-                        Column(Modifier.width(thumbnailWidth).clickable { play(v.uri) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.fillMaxWidth().height(thumbnailWidth * .58f).clip(RoundedCornerShape(14.dp))) {
-                                Thumb(v.uri, Modifier.fillMaxSize(), at)
-                                Text(time(v.duration), Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xC9000000), CircleShape).padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 9.sp)
-                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((at.toFloat() / v.duration.coerceAtLeast(1L)).coerceIn(0f, 1f)).height(3.dp).background(Lime))
-                            }
-                            Text(v.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${time(at)} watched", color = Muted, fontSize = 10.sp)
-                        }
-                    }
-                }
-            }
-
-            if (videos.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("On your device", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("${videos.size} videos", color = Muted, fontSize = 11.sp)
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    videos.take(16).forEach { v ->
-                        Column(Modifier.width(thumbnailWidth).clickable { play(v.uri) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.fillMaxWidth().height(thumbnailWidth * .58f).clip(RoundedCornerShape(14.dp))) {
-                                Thumb(v.uri, Modifier.fillMaxSize())
-                                Text(time(v.duration), Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xC9000000), CircleShape).padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 9.sp)
-                            }
-                            Text(v.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(v.folder, color = Muted, fontSize = 10.sp, maxLines = 1)
-                        }
-                    }
-                }
-            }
-
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).clickable { pick() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Lime.copy(alpha = .12f)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.FolderOpen, null, tint = Lime) }
-                Column(Modifier.weight(1f)) {
-                    Text("Pick a file", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Browse videos from any folder", fontSize = 11.sp, color = Muted)
-                }
-                Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
             }
         }
+        val unfinished = recent.filter { position(it) > 0 && it.uri != hero?.uri }.take(10)
+        val rows = listOf("Continue watching" to if (ctx.opt("Continue watching") == "On") unfinished else emptyList(), "On your device" to videos.take(15))
+        rows.filter { it.second.isNotEmpty() }.forEach { (title, list) ->
+            Row(Modifier.padding(top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                if (title == "On your device") listOf("S", "M", "L").forEach { s -> Chip(s, size == s) { size = s; ctx.settings().edit().putString("thumb_size", s).apply() } }
+            }
+            val width = when (size) { "S" -> 120.dp; "L" -> 220.dp; else -> 160.dp }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                list.forEach { v -> VideoCard(v, Modifier.width(width), width * 0.6f, play, changed) }
+            }
+        }
+        if (videos.isEmpty()) Box(Modifier.padding(top = 20.dp)) { Line(Icons.Outlined.VideoLibrary, "Allow video access", "Show the videos on your phone here", allow) }
+        Box(Modifier.padding(top = 20.dp)) { Line(Icons.Outlined.VideoFile, "Open a file", "Play a video from your phone", pick) }
+    }
 }
