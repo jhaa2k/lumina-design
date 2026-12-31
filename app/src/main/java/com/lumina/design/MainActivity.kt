@@ -94,10 +94,12 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins, color = text), LocalContentColor provides text) {
                     val current = video
                     if (current != null) key(current) {
-                        Box(Modifier.fillMaxSize()) {
-                            Player(current) { video = null }
-                            // No pointer input, so touches still reach the player.
-                            if (settings().getString("Night filter", "Off") == "On") Box(Modifier.fillMaxSize().background(Color(0x26FF8A00)))
+                        PlayerExtras(current, { video = it }) {
+                            Box(Modifier.fillMaxSize()) {
+                                Player(current) { video = null }
+                                // No pointer input, so touches still reach the player.
+                                if (settings().getString("Night filter", "Off") == "On") Box(Modifier.fillMaxSize().background(Color(0x26FF8A00)))
+                            }
                         }
                     }
                     else Home { video = it }
