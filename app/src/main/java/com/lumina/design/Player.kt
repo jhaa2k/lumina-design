@@ -132,7 +132,7 @@ private fun orientation(name: String) = when (name) {
         if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") {
             val id = uri.toString()
             val savedPosition = if (prefs.getString("last_uri", null) == id) {
-                prefs.getLong("last_position", prefs.getLong(id, 0L))
+                maxOf(prefs.getLong("last_position", 0L), prefs.getLong(id, 0L))
             } else {
                 prefs.getLong(id, 0L)
             }
