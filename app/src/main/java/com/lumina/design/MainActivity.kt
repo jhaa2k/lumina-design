@@ -28,11 +28,11 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-var Bg by mutableStateOf(Color(0xFF0B0B0E))
-var Card by mutableStateOf(Color(0xFF1C1C22))
+var Bg by mutableStateOf(Color(0xFF11150C))
+var Card by mutableStateOf(Color(0xFF1C2213))
 var Lime by mutableStateOf(Color(0xFFC6F432))
 val Glass = Color(0xD11A1A1F)
-val Muted = Color(0xFF85858F)
+var Muted by mutableStateOf(Color(0xFFAEB89A))
 val Poppins = FontFamily(Font(R.font.poppins_regular), Font(R.font.poppins_semibold, FontWeight.SemiBold), Font(R.font.poppins_bold, FontWeight.Bold))
 
 private fun TextStyle.poppins() = copy(fontFamily = Poppins)
@@ -76,12 +76,9 @@ class MainActivity : ComponentActivity() {
         }
         if (!settings().getBoolean("lime_default", false)) settings().edit().putString("Accent color", "Lime").putBoolean("lime_default", true).apply()
         applyAccent(settings().getString("Accent color", "Lime") ?: "Lime")
-        when (settings().getString("Theme mode", "Dark")) {
-            "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
-            "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
-            else -> { Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22) }
-        }
-        if (settings().getBoolean("follow_system", false)) applySystemTheme(this)
+        // The old separate switch is now the System theme choice.
+        if (settings().getBoolean("follow_system", false)) settings().edit().putString("Theme mode", "System").remove("follow_system").apply()
+        applyPlanTheme(this)
         // If Android closed the app in the background, reopen the same video; the player resumes it.
         video = if (b == null) {
             intent.videoUri()?.also { persistVideoReadPermission(intent, it) }
@@ -89,8 +86,8 @@ class MainActivity : ComponentActivity() {
             b.getString("video")?.let(Uri::parse)
         }
         setContent {
-            val light = Bg == Color(0xFFF4F5F0)
-            val text = if (light) Color(0xFF17181B) else Color.White
+            val light = Bg == LightBg
+            val text = if (light) Color(0xFF171C0E) else Color(0xFFF3F7E8)
             val colors = if (light) lightColorScheme(primary = Lime, onPrimary = Ink, secondaryContainer = Card, surface = Card, onSurface = text)
                 else darkColorScheme(primary = Lime, onPrimary = Ink, secondaryContainer = Card, surface = Card, onSurface = text)
             MaterialTheme(colorScheme = colors, typography = poppinsType()) {
@@ -176,12 +173,12 @@ class MainActivity : ComponentActivity() {
     Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
         key(tab) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+                item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
                 when (tab) {
                     "Home" -> item { key(saved) { LuminaHome(libraryVideos, play) { pick.launch(arrayOf("video/*")) } } }
                     "Library" -> {
                         item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip(if (gridMode) "Grid" else "List", gridMode) { gridMode = !gridMode; ctx.settings().edit().putBoolean("grid_mode", gridMode).apply() }; Chip("Refresh") { ask.launch(permission); refresh++ } } }
-                        item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }) }
+                        item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }) }
                         val inside = folder
                         if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
                         if (mode == "Folders" && inside == null && query.isBlank()) {
@@ -201,10 +198,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    else -> {
-                        item { ExtraSettings() }
-                        item { SettingsTab(onClear = { ctx.history().edit().clear().apply(); refresh++ }) }
-                    }
+                    else -> item { ModernSettings { ctx.history().edit().clear().apply(); refresh++ } }
                 }
             }
         }
@@ -228,7 +222,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String, s: String, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = click), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(56.dp).background(Card, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Lime) }
+        Box(Modifier.size(56.dp).background(Card, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Lime) }
         Column { Text(t, fontSize = 14.sp); Text(s, fontSize = 12.sp, color = Muted) }
     }
 }
