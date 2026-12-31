@@ -84,14 +84,16 @@ fun Context.opt(title: String): String = settings().getString(title, null) ?: se
 }
 
 fun applyAccent(name: String) {
+    AccentName = name
+    val light = Bg == Color(0xFFF4F5F0)
     Lime = when (name) {
-        "Mint" -> Color(0xFF69D6B5)
-        "Cyan" -> Color(0xFF54D9E8)
-        "Blue" -> Color(0xFF6EA8FF)
-        "Violet" -> Color(0xFFB69CFF)
-        "Rose" -> Color(0xFFFF8FA3)
-        "Amber" -> Color(0xFFFFB86B)
-        else -> Color(0xFFC6F432)
+        "Mint" -> if (light) Color(0xFF176B51) else Color(0xFF69D6B5)
+        "Cyan" -> if (light) Color(0xFF006874) else Color(0xFF54D9E8)
+        "Blue" -> if (light) Color(0xFF0057A3) else Color(0xFF6EA8FF)
+        "Violet" -> if (light) Color(0xFF6240A5) else Color(0xFFB69CFF)
+        "Rose" -> if (light) Color(0xFFA8324A) else Color(0xFFFF8FA3)
+        "Amber" -> if (light) Color(0xFF805000) else Color(0xFFFFB86B)
+        else -> if (light) Color(0xFF526B00) else Color(0xFFC6F432)
     }
 }
 @Composable fun HomeTab(videos: List<Video>, recent: List<Video>, play: (Uri) -> Unit, pick: () -> Unit) {
@@ -192,9 +194,9 @@ fun applyAccent(name: String) {
                                                         ctx.settings().edit().putString(spec.title, choice).apply()
                                                         if (spec.title == "Accent color") applyAccent(choice)
                                                         if (spec.title == "Theme mode") when (choice) {
-                                                            "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
-                                                            "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
-                                                            else -> { Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22) }
+                                                            "Light" -> setAppTheme(light = true)
+                                                            "AMOLED" -> setAppTheme(light = true, amoled = true)
+                                                            else -> setAppTheme(light = false)
                                                         }
                                                         refresh++
                                                         menu = false
@@ -205,7 +207,7 @@ fun applyAccent(name: String) {
                                     }
                                 }
                             }
-                            if (index != visible.lastIndex) HorizontalDivider(color = Color.White.copy(alpha = .06f), thickness = .5.dp)
+                            if (index != visible.lastIndex) HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f), thickness = .5.dp)
                         }
                     }
                 }
@@ -220,8 +222,8 @@ fun applyAccent(name: String) {
             Line(Icons.Outlined.History, "Clear history", "Remove recent videos and saved resume positions", onClear)
             Line(Icons.Outlined.RestartAlt, "Reset settings", "Restore all supported settings to defaults") {
                 ctx.settings().edit().clear().apply()
+                setAppTheme(light = false)
                 applyAccent("Lime")
-                Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22)
                 expanded = "Appearance"; refresh++
             }
             Text("Settings are saved on this device and applied by the relevant player, library and notification controls.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)

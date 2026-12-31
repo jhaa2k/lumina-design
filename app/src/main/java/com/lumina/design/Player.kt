@@ -223,6 +223,19 @@ private fun orientation(name: String) = when (name) {
             resumePositionApplied = true
             if (startPlaybackAutomatically) exo.play()
         }
+        fun reportUnavailableResumeWhenTimelineIsFinal() {
+            if (resumePositionApplied || resumePosition <= 0L ||
+                exo.playbackState != Player.STATE_READY || exo.currentTimeline.isEmpty
+            ) return
+            val window = Timeline.Window()
+            exo.currentTimeline.getWindow(0, window)
+            if (!window.isSeekable) {
+                android.util.Log.w("Lumina", "This video source does not support seeking.")
+                hud = "Resume is unavailable for this video"
+                resumePositionApplied = true
+                if (startPlaybackAutomatically) exo.play()
+            }
+        }
         val mediaListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) save()
@@ -231,25 +244,24 @@ private fun orientation(name: String) = when (name) {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) playbackStarted = true
                 applyResumePositionWhenSeekable()
-                if (playbackState == Player.STATE_READY && resumePosition > 0L &&
-                    !resumePositionApplied && !exo.isCurrentMediaItemSeekable
-                ) {
-                    android.util.Log.w("Lumina", "This video source does not support seeking; starting from the beginning.")
-                    hud = "Resume is unavailable for this video"
-                    resumePositionApplied = true
-                    if (startPlaybackAutomatically) exo.play()
-                }
+                reportUnavailableResumeWhenTimelineIsFinal()
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
             }
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 applyResumePositionWhenSeekable()
+                reportUnavailableResumeWhenTimelineIsFinal()
             }
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo,
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
-                save()
+                if (reason == Player.DISCONTINUITY_REASON_SEEK &&
+                    newPosition.mediaItemIndex == exo.currentMediaItemIndex &&
+                    newPosition.positionMs >= 0L && newPosition.positionMs != C.TIME_UNSET
+                ) {
+                    savePlaybackCheckpoint(ctx, uri, title, newPosition.positionMs, exo.duration)
+                }
             }
             override fun onPlayerError(error: PlaybackException) {
                 android.util.Log.e("Lumina", "Could not play video: $uri", error)

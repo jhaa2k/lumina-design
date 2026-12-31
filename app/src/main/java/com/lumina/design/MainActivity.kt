@@ -32,8 +32,24 @@ var Bg by mutableStateOf(Color(0xFF0B0B0E))
 var Card by mutableStateOf(Color(0xFF1C1C22))
 var Lime by mutableStateOf(Color(0xFFC6F432))
 val Glass = Color(0xD11A1A1F)
-val Muted = Color(0xFF85858F)
+var Muted by mutableStateOf(Color(0xFF85858F))
+var AccentName by mutableStateOf("Lime")
 val Poppins = FontFamily(Font(R.font.poppins_regular), Font(R.font.poppins_semibold, FontWeight.SemiBold), Font(R.font.poppins_bold, FontWeight.Bold))
+
+fun setAppTheme(light: Boolean, amoled: Boolean = false) {
+    Bg = when {
+        !light -> Color(0xFF0B0B0E)
+        amoled -> Color.Black
+        else -> Color(0xFFF4F5F0)
+    }
+    Card = when {
+        !light -> Color(0xFF1C1C22)
+        amoled -> Color(0xFF101014)
+        else -> Color.White
+    }
+    Muted = if (light && !amoled) Color(0xFF62636B) else Color(0xFF85858F)
+    applyAccent(AccentName)
+}
 
 private fun TextStyle.poppins() = copy(fontFamily = Poppins)
 
@@ -75,11 +91,11 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
         if (!settings().getBoolean("lime_default", false)) settings().edit().putString("Accent color", "Lime").putBoolean("lime_default", true).apply()
-        applyAccent(settings().getString("Accent color", "Lime") ?: "Lime")
+        AccentName = settings().getString("Accent color", "Lime") ?: "Lime"
         when (settings().getString("Theme mode", "Dark")) {
-            "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
-            "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
-            else -> { Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22) }
+            "AMOLED" -> setAppTheme(light = true, amoled = true)
+            "Light" -> setAppTheme(light = true)
+            else -> setAppTheme(light = false)
         }
         if (settings().getBoolean("follow_system", false)) applySystemTheme(this)
         // If Android closed the app in the background, reopen the same video; the player resumes it.
@@ -91,8 +107,42 @@ class MainActivity : ComponentActivity() {
         setContent {
             val light = Bg == Color(0xFFF4F5F0)
             val text = if (light) Color(0xFF17181B) else Color.White
-            val colors = if (light) lightColorScheme(primary = Lime, onPrimary = Ink, secondaryContainer = Card, surface = Card, onSurface = text)
-                else darkColorScheme(primary = Lime, onPrimary = Ink, secondaryContainer = Card, surface = Card, onSurface = text)
+            val colors = if (light) lightColorScheme(
+                primary = Lime,
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFE5EDC7),
+                onPrimaryContainer = Color(0xFF202A00),
+                secondary = Color(0xFF526050),
+                onSecondary = Color.White,
+                secondaryContainer = Color(0xFFE8EDE0),
+                onSecondaryContainer = Color(0xFF202A20),
+                background = Bg,
+                onBackground = text,
+                surface = Card,
+                onSurface = text,
+                surfaceVariant = Color(0xFFE7E8E1),
+                onSurfaceVariant = Muted,
+                outline = Color(0xFF73766B),
+                error = Color(0xFFBA1A1A),
+                onError = Color.White,
+            ) else darkColorScheme(
+                primary = Lime,
+                onPrimary = Ink,
+                primaryContainer = Color(0xFF344000),
+                onPrimaryContainer = Color(0xFFE5EDC7),
+                secondary = Color(0xFFBECAB6),
+                onSecondary = Color(0xFF293326),
+                secondaryContainer = Card,
+                background = Bg,
+                onBackground = text,
+                surface = Card,
+                onSurface = text,
+                surfaceVariant = Color(0xFF41433A),
+                onSurfaceVariant = Color(0xFFC5C8BA),
+                outline = Color(0xFF8F9284),
+                error = Color(0xFFFFB4AB),
+                onError = Color(0xFF690005),
+            )
             MaterialTheme(colorScheme = colors, typography = poppinsType()) {
                 CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins, color = text), LocalContentColor provides text) {
                     val current = video

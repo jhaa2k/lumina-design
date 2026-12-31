@@ -17,15 +17,14 @@ import androidx.compose.ui.unit.*
 
 fun applySystemTheme(ctx: Context) {
     val night = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    Bg = if (night) Color(0xFF0B0B0E) else Color(0xFFF4F5F0)
-    Card = if (night) Color(0xFF1C1C22) else Color.White
+    setAppTheme(light = !night)
 }
 
 private fun applyChosenTheme(ctx: Context) {
     when (ctx.settings().getString("Theme mode", "Dark")) {
-        "AMOLED" -> { Bg = Color.Black; Card = Color(0xFF101014) }
-        "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
-        else -> { Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22) }
+        "AMOLED" -> setAppTheme(light = true, amoled = true)
+        "Light" -> setAppTheme(light = true)
+        else -> setAppTheme(light = false)
     }
 }
 
