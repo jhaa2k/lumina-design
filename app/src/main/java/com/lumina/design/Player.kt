@@ -11,6 +11,12 @@ import android.provider.OpenableColumns
 import android.util.TypedValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.Canvas
@@ -391,73 +397,86 @@ private fun orientation(name: String) = when (name) {
             })
 
         Box(Modifier.fillMaxSize().displayCutoutPadding()) {
-            if (controls && locked) {
-                Round(Icons.Outlined.Lock, "Unlock", Modifier.align(Alignment.TopEnd).padding(16.dp)) { locked = false }
-            } else if (controls) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Round(Icons.Outlined.ArrowBack, "Back", click = close)
-                    Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Round(Icons.Outlined.Share, "Share video") {
-                        val share = Intent(Intent.ACTION_SEND).apply { type = "video/*"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                        ctx.startActivity(Intent.createChooser(share, "Share video"))
-                    }
-                    Round(Icons.Outlined.ScreenRotation, "Rotate") {
-                        landscape = !landscape
-                        activity.requestedOrientation = orientation(if (landscape) "Landscape" else "Portrait")
-                    }
-                    if (showPip) Round(Icons.Outlined.PictureInPicture, "Picture in picture") { controls = false; activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
-                    if (showLock) Round(Icons.Outlined.Lock, "Lock") { locked = true }
-                }
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (showSeekButtons) Round(Icons.Outlined.FastRewind, "Rewind") { jump(-step) }
-                    IconButton({ if (playing) exo.pause() else exo.play(); playing = !playing }, Modifier.size(56.dp).background(Lime, CircleShape)) {
-                        Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause", Modifier.size(34.dp), Bg)
-                    }
-                    if (showSeekButtons) Round(Icons.Outlined.FastForward, "Forward") { jump(step) }
-                }
-                Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val total = durationMs.takeIf { it > 0 && it != C.TIME_UNSET } ?: 1L
-                    val canSeek = exo.isCurrentMediaItemSeekable && durationMs > 0 && durationMs != C.TIME_UNSET
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(time(pos), Modifier.width(48.dp), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
-                        Canvas(
-                            Modifier.weight(1f).height(24.dp)
-                                .pointerInput(total, canSeek) {
-                                    detectTapGestures { point ->
-                                        if (canSeek) {
-                                            val target = (point.x / size.width * total).toLong().coerceIn(0L, total)
-                                            exo.seekTo(target)
-                                            pos = target
-                                        }
-                                    }
-                                }
-                                .pointerInput(total, canSeek) {
-                                    detectDragGestures { change, _ ->
-                                        change.consume()
-                                        if (canSeek) {
-                                            val target = (change.position.x / size.width * total).toLong().coerceIn(0L, total)
-                                            exo.seekTo(target)
-                                            pos = target
-                                        }
-                                    }
-                                }
-                        ) {
-                            val y = size.height / 2f
-                            val end = size.width
-                            val x = if (canSeek) (pos.toFloat() / total).coerceIn(0f, 1f) * end else 0f
-                            drawLine(Color.White.copy(alpha = .28f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(end, y), strokeWidth = 2.dp.toPx())
-                            if (canSeek && x > 0f) drawLine(Lime, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(x, y), strokeWidth = 2.dp.toPx())
-                            if (canSeek) drawCircle(Lime, radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
+            AnimatedVisibility(
+                visible = controls && locked,
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
+                enter = fadeIn(tween(160)) + slideInVertically(tween(180)) { -it / 3 },
+                exit = fadeOut(tween(120)) + slideOutVertically(tween(140)) { -it / 3 }
+            ) {
+                Round(Icons.Outlined.Lock, "Unlock") { locked = false }
+            }
+            AnimatedVisibility(
+                visible = controls && !locked,
+                modifier = Modifier.fillMaxSize(),
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 18 },
+                exit = fadeOut(tween(130)) + slideOutVertically(tween(160)) { it / 18 }
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Round(Icons.Outlined.ArrowBack, "Back", click = close)
+                        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Round(Icons.Outlined.Share, "Share video") {
+                            val share = Intent(Intent.ACTION_SEND).apply { type = "video/*"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                            ctx.startActivity(Intent.createChooser(share, "Share video"))
                         }
-                        Text(if (durationMs > 0 && durationMs != C.TIME_UNSET) time(durationMs) else "--:--", Modifier.width(48.dp), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                        Round(Icons.Outlined.ScreenRotation, "Rotate") {
+                            landscape = !landscape
+                            activity.requestedOrientation = orientation(if (landscape) "Landscape" else "Portrait")
+                        }
+                        if (showPip) Round(Icons.Outlined.PictureInPicture, "Picture in picture") { controls = false; activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
+                        if (showLock) Round(Icons.Outlined.Lock, "Lock") { locked = true }
                     }
-                    Row(Modifier.background(Dark, CircleShape).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
-                        if (showAspect) Dock(Icons.Outlined.AspectRatio, modes[resize].second) { resize = (resize + 1) % modes.size }
-                        if (showSpeed) Dock(Icons.Outlined.Speed, "${speed}x") { speed = if (speed >= 2f) .25f else speed + .25f; exo.setPlaybackSpeed(speed) }
-                        if (showSubs) Dock(Icons.Outlined.ClosedCaption, "Subs") { tracks = C.TRACK_TYPE_TEXT }
-                        if (showAudio) Dock(Icons.Outlined.Speaker, "Audio") { tracks = C.TRACK_TYPE_AUDIO }
-                        Dock(Icons.Outlined.Repeat, if (loop) "Loop on" else "Loop") { loop = !loop; exo.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
-                        if (showSleep) Dock(Icons.Outlined.Timer, if (sleep == 0) "Sleep" else "$sleep min") { sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 } }
+                    Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (showSeekButtons) Round(Icons.Outlined.FastRewind, "Rewind") { jump(-step) }
+                        IconButton({ if (playing) exo.pause() else exo.play(); playing = !playing }, Modifier.size(56.dp).background(Lime, CircleShape)) {
+                            Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause", Modifier.size(34.dp), Bg)
+                        }
+                        if (showSeekButtons) Round(Icons.Outlined.FastForward, "Forward") { jump(step) }
+                    }
+                    Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val total = durationMs.takeIf { it > 0 && it != C.TIME_UNSET } ?: 1L
+                        val canSeek = exo.isCurrentMediaItemSeekable && durationMs > 0 && durationMs != C.TIME_UNSET
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(time(pos), Modifier.width(48.dp), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                            Canvas(
+                                Modifier.weight(1f).height(24.dp)
+                                    .pointerInput(total, canSeek) {
+                                        detectTapGestures { point ->
+                                            if (canSeek) {
+                                                val target = (point.x / size.width * total).toLong().coerceIn(0L, total)
+                                                exo.seekTo(target)
+                                                pos = target
+                                            }
+                                        }
+                                    }
+                                    .pointerInput(total, canSeek) {
+                                        detectDragGestures { change, _ ->
+                                            change.consume()
+                                            if (canSeek) {
+                                                val target = (change.position.x / size.width * total).toLong().coerceIn(0L, total)
+                                                exo.seekTo(target)
+                                                pos = target
+                                            }
+                                        }
+                                    }
+                            ) {
+                                val y = size.height / 2f
+                                val end = size.width
+                                val x = if (canSeek) (pos.toFloat() / total).coerceIn(0f, 1f) * end else 0f
+                                drawLine(Color.White.copy(alpha = .28f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(end, y), strokeWidth = 2.dp.toPx())
+                                if (canSeek && x > 0f) drawLine(Lime, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(x, y), strokeWidth = 2.dp.toPx())
+                                if (canSeek) drawCircle(Lime, radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
+                            }
+                            Text(if (durationMs > 0 && durationMs != C.TIME_UNSET) time(durationMs) else "--:--", Modifier.width(48.dp), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                        }
+                        Row(Modifier.animateContentSize(tween(180)).background(Dark, CircleShape).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
+                            if (showAspect) Dock(Icons.Outlined.AspectRatio, modes[resize].second) { resize = (resize + 1) % modes.size }
+                            if (showSpeed) Dock(Icons.Outlined.Speed, "${speed}x") { speed = if (speed >= 2f) .25f else speed + .25f; exo.setPlaybackSpeed(speed) }
+                            if (showSubs) Dock(Icons.Outlined.ClosedCaption, "Subs") { tracks = C.TRACK_TYPE_TEXT }
+                            if (showAudio) Dock(Icons.Outlined.Speaker, "Audio") { tracks = C.TRACK_TYPE_AUDIO }
+                            Dock(Icons.Outlined.Repeat, if (loop) "Loop on" else "Loop") { loop = !loop; exo.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
+                            if (showSleep) Dock(Icons.Outlined.Timer, if (sleep == 0) "Sleep" else "${sleep} min") { sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 } }
+                        }
                     }
                 }
             }
