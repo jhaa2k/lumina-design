@@ -173,6 +173,7 @@ private fun orientation(name: String) = when (name) {
     var playbackStarted by remember(uri) {
         mutableStateOf(exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)
     }
+    var resumePositionApplied by remember(uri) { mutableStateOf(resumePosition <= 0L) }
     var pos by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(C.TIME_UNSET) }
     var playing by remember { mutableStateOf(true) }
@@ -203,7 +204,6 @@ private fun orientation(name: String) = when (name) {
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = orientation(ctx.opt("Orientation"))
-        var resumePositionApplied = resumePosition <= 0L
         fun save(synchronous: Boolean = false) {
             if (!playbackStarted || exo.currentMediaItem == null || !resumePositionApplied) return
             // Never overwrite a valid checkpoint with a temporary zero while prepare/seek is pending.
@@ -234,14 +234,6 @@ private fun orientation(name: String) = when (name) {
                 applyResumePositionWhenSeekable()
                 if (playbackState == Player.STATE_READY && resumePositionApplied && resumePosition > 0L) {
                     android.util.Log.i("Lumina", "Resume checkpoint restored at " + exo.currentPosition + " ms for " + uri)
-                }
-                if (playbackState == Player.STATE_READY && resumePosition > 0L &&
-                    !resumePositionApplied && !exo.isCurrentMediaItemSeekable
-                ) {
-                    android.util.Log.w("Lumina", "This video source does not support seeking; starting from the beginning.")
-                    hud = "Resume is unavailable for this video"
-                    resumePositionApplied = true
-                    if (startPlaybackAutomatically) exo.play()
                 }
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
             }
@@ -285,7 +277,22 @@ private fun orientation(name: String) = when (name) {
             activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 702)
         }
         var checkpoint = 0
+        var resumeWaitMs = 0
         while (true) {
+            if (!resumePositionApplied && exo.playbackState == Player.STATE_READY) {
+                if (exo.isCurrentMediaItemSeekable) {
+                    val target = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }?.let { resumePosition.coerceAtMost(it) } ?: resumePosition
+                    if (kotlin.math.abs(exo.currentPosition - target) > 250L) exo.seekTo(target)
+                    resumePositionApplied = true
+                    android.util.Log.i("Lumina", "Resume restored at " + target + " ms for " + uri)
+                    if (startPlaybackAutomatically) exo.play()
+                } else if (resumeWaitMs >= 12000) {
+                    android.util.Log.w("Lumina", "Resume not supported by this video source: " + uri)
+                    hud = "This video does not support resume seeking"
+                    resumePositionApplied = true
+                    if (startPlaybackAutomatically) exo.play()
+                }
+            }
             if (audioEffects == null && exo.audioSessionId > 0) audioEffects = runCatching { AudioEffectsController(ctx, exo.audioSessionId).also { it.apply() } }.getOrNull()
             pos = exo.currentPosition
             durationMs = exo.duration
@@ -293,11 +300,12 @@ private fun orientation(name: String) = when (name) {
             if (++checkpoint % 4 == 0 && playbackStarted &&
                 (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)
             ) {
-                if (resumePosition <= 0L || exo.isCurrentMediaItemSeekable) {
+                if (resumePositionApplied && (resumePosition <= 0L || exo.isCurrentMediaItemSeekable)) {
                     savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration)
                 }
             }
             delay(250)
+            if (!resumePositionApplied) resumeWaitMs += 250
         }
     }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
