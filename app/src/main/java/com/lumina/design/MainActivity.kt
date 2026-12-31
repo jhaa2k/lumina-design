@@ -34,9 +34,12 @@ var Lime by mutableStateOf(Color(0xFFC6F432))
 val Glass = Color(0xD11A1A1F)
 var Muted by mutableStateOf(Color(0xFF85858F))
 var AccentName by mutableStateOf("Lime")
+var IsLightTheme by mutableStateOf(false)
+var AccentOn by mutableStateOf(Color(0xFF0B0B0E))
 val Poppins = FontFamily(Font(R.font.poppins_regular), Font(R.font.poppins_semibold, FontWeight.SemiBold), Font(R.font.poppins_bold, FontWeight.Bold))
 
 fun setAppTheme(light: Boolean, amoled: Boolean = false) {
+    IsLightTheme = light && !amoled
     Bg = when {
         !light -> Color(0xFF0B0B0E)
         amoled -> Color.Black
@@ -48,6 +51,7 @@ fun setAppTheme(light: Boolean, amoled: Boolean = false) {
         else -> Color.White
     }
     Muted = if (light && !amoled) Color(0xFF62636B) else Color(0xFF85858F)
+    AccentOn = if (light && !amoled) Color.White else Color(0xFF0B0B0E)
     applyAccent(AccentName)
 }
 
@@ -105,11 +109,11 @@ class MainActivity : ComponentActivity() {
             b.getString("video")?.let(Uri::parse)
         }
         setContent {
-            val light = Bg == Color(0xFFF4F5F0)
+            val light = IsLightTheme
             val text = if (light) Color(0xFF17181B) else Color.White
             val colors = if (light) lightColorScheme(
                 primary = Lime,
-                onPrimary = Color.White,
+                onPrimary = AccentOn,
                 primaryContainer = Color(0xFFE5EDC7),
                 onPrimaryContainer = Color(0xFF202A00),
                 secondary = Color(0xFF526050),
@@ -127,7 +131,7 @@ class MainActivity : ComponentActivity() {
                 onError = Color.White,
             ) else darkColorScheme(
                 primary = Lime,
-                onPrimary = Ink,
+                onPrimary = AccentOn,
                 primaryContainer = Color(0xFF344000),
                 onPrimaryContainer = Color(0xFFE5EDC7),
                 secondary = Color(0xFFBECAB6),
@@ -258,12 +262,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).background(Color(0xF216161B), CircleShape).border(1.dp, Color(0x14FFFFFF), CircleShape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = 16.dp)
+                .background(Card.copy(alpha = .96f), CircleShape)
+                .border(1.dp, LocalContentColor.current.copy(alpha = .12f), CircleShape)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             listOf("Home" to Icons.Outlined.Home, "Library" to Icons.Outlined.Folder, "Settings" to Icons.Outlined.Tune).forEach { (n, i) ->
                 val on = tab == n
-                Row(Modifier.clip(CircleShape).background(if (on) Lime else Color.Transparent).clickable { tab = n; folder = null }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(i, n, tint = if (on) Ink else Color(0xB3FFFFFF))
-                    if (on) Text("  $n", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    Modifier.clip(CircleShape)
+                        .background(if (on) Lime else Color.Transparent)
+                        .clickable { tab = n; folder = null }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(i, n, tint = if (on) AccentOn else LocalContentColor.current.copy(alpha = .72f))
+                    if (on) Text("  $n", color = AccentOn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -272,7 +289,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun Chip(t: String, on: Boolean = false, click: () -> Unit) {
     Box(Modifier.clip(CircleShape).background(if (on) Lime else Card).clickable(onClick = click).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Text(t, color = if (on) Ink else LocalContentColor.current, fontSize = 12.sp)
+        Text(t, color = if (on) AccentOn else LocalContentColor.current, fontSize = 12.sp)
     }
 }
 

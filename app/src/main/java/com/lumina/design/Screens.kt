@@ -85,7 +85,7 @@ fun Context.opt(title: String): String = settings().getString(title, null) ?: se
 
 fun applyAccent(name: String) {
     AccentName = name
-    val light = Bg == Color(0xFFF4F5F0)
+    val light = IsLightTheme
     Lime = when (name) {
         "Mint" -> if (light) Color(0xFF176B51) else Color(0xFF69D6B5)
         "Cyan" -> if (light) Color(0xFF006874) else Color(0xFF54D9E8)
@@ -146,62 +146,171 @@ fun applyAccent(name: String) {
     var refresh by remember { mutableIntStateOf(0) }
     var showEqualizer by remember { mutableStateOf(false) }
     val categories = settingSpecs.groupBy { it.category }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val categoryIcons = mapOf(
+        "Appearance" to Icons.Outlined.Palette,
+        "Playback" to Icons.Outlined.PlayCircleOutline,
+        "Gestures" to Icons.Outlined.TouchApp,
+        "Video" to Icons.Outlined.Movie,
+        "History" to Icons.Outlined.History,
+        "Controls" to Icons.Outlined.Tune,
+        "Audio" to Icons.Outlined.Equalizer,
+        "Subtitles" to Icons.Outlined.ClosedCaption,
+        "Library" to Icons.Outlined.VideoLibrary,
+        "Notifications" to Icons.Outlined.Notifications
+    )
+    val visibleCount = settingSpecs.count {
+        search.isBlank() || it.title.contains(search, true) ||
+            it.description.contains(search, true) || it.category.contains(search, true)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Lime.copy(alpha = .16f), Card, Card)))
+                .border(1.dp, LocalContentColor.current.copy(alpha = .08f), RoundedCornerShape(24.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                        .background(Lime.copy(alpha = if (IsLightTheme) .14f else .12f)),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Outlined.Tune, null, tint = Lime, modifier = Modifier.size(24.dp)) }
+                Column {
+                    Text("Make Lumina yours", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("$visibleCount options · saved on this device", fontSize = 11.sp, color = Muted)
+                }
+            }
+        }
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            placeholder = { Text("Search settings") },
-            leadingIcon = { Icon(Icons.Outlined.Search, null) }
+            shape = RoundedCornerShape(18.dp),
+            placeholder = { Text("Search settings", color = Muted) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Muted) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Lime,
+                unfocusedBorderColor = LocalContentColor.current.copy(alpha = .18f),
+                cursorColor = Lime,
+                focusedTextColor = LocalContentColor.current,
+                unfocusedTextColor = LocalContentColor.current,
+                focusedContainerColor = Card,
+                unfocusedContainerColor = Card,
+            )
         )
         categories.forEach { (category, items) ->
-            val visible = items.filter { search.isBlank() || it.title.contains(search, true) || it.description.contains(search, true) }
+            val visible = items.filter {
+                search.isBlank() || it.title.contains(search, true) ||
+                    it.description.contains(search, true) || it.category.contains(search, true)
+            }
             if (visible.isNotEmpty()) {
                 val open = expanded == category || search.isNotBlank()
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card)) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                        .background(Card)
+                        .border(1.dp, LocalContentColor.current.copy(alpha = .07f), RoundedCornerShape(22.dp))
+                ) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { expanded = if (open && search.isBlank()) "" else category }.padding(horizontal = 16.dp, vertical = 15.dp),
+                        Modifier.fillMaxWidth()
+                            .clickable { expanded = if (open && search.isBlank()) "" else category }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(category, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${visible.size}", color = Muted, fontSize = 11.sp)
-                        Spacer(Modifier.width(10.dp))
-                        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = Lime)
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Lime.copy(alpha = if (IsLightTheme) .12f else .1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(categoryIcons[category] ?: Icons.Outlined.Tune, null, tint = Lime, modifier = Modifier.size(21.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(category, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${visible.size} settings", color = Muted, fontSize = 10.sp)
+                        }
+                        Icon(
+                            if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            null,
+                            tint = Muted,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                     if (open) {
                         visible.forEachIndexed { index, spec ->
                             var value by remember(spec.title, refresh) { mutableStateOf(ctx.opt(spec.title)) }
                             var menu by remember(spec.title) { mutableStateOf(false) }
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(spec.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(spec.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                         Text(spec.description, fontSize = 10.sp, color = Muted, lineHeight = 14.sp)
                                     }
-                                    Box {
-                                        TextButton(onClick = { menu = true }) {
-                                            Text(value, color = Lime, fontSize = 12.sp)
-                                            Icon(Icons.Outlined.ArrowDropDown, null, tint = Lime)
-                                        }
-                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(Card)) {
-                                            spec.values.forEach { choice ->
-                                                DropdownMenuItem(
-                                                    text = { Text(choice, color = if (choice == value) Lime else if (Bg == Color(0xFFF4F5F0)) Color(0xFF17181B) else Color.White, fontSize = 13.sp) },
-                                                    onClick = {
-                                                        value = choice
-                                                        ctx.settings().edit().putString(spec.title, choice).apply()
-                                                        if (spec.title == "Accent color") applyAccent(choice)
-                                                        if (spec.title == "Theme mode") when (choice) {
-                                                            "Light" -> setAppTheme(light = true)
-                                                            "AMOLED" -> setAppTheme(light = true, amoled = true)
-                                                            else -> setAppTheme(light = false)
+                                    if (spec.values == listOf("On", "Off")) {
+                                        Switch(
+                                            checked = value == "On",
+                                            onCheckedChange = { checked ->
+                                                val selected = if (checked) "On" else "Off"
+                                                value = selected
+                                                ctx.settings().edit().putString(spec.title, selected).apply()
+                                                refresh++
+                                            },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color.White,
+                                                checkedTrackColor = Lime,
+                                                checkedBorderColor = Lime,
+                                                uncheckedThumbColor = Muted,
+                                                uncheckedTrackColor = Card,
+                                                uncheckedBorderColor = Muted.copy(alpha = .65f),
+                                            )
+                                        )
+                                    } else {
+                                        Box {
+                                            Surface(
+                                                onClick = { menu = true },
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = Lime.copy(alpha = if (IsLightTheme) .1f else .12f),
+                                                contentColor = Lime,
+                                                border = BorderStroke(1.dp, Lime.copy(alpha = .25f))
+                                            ) {
+                                                Row(
+                                                    Modifier.padding(start = 11.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Text(value, color = Lime, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                    Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(17.dp))
+                                                }
+                                            }
+                                            DropdownMenu(
+                                                expanded = menu,
+                                                onDismissRequest = { menu = false },
+                                                modifier = Modifier.background(Card)
+                                            ) {
+                                                spec.values.forEach { choice ->
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                choice,
+                                                                color = if (choice == value) Lime else LocalContentColor.current,
+                                                                fontSize = 13.sp
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            value = choice
+                                                            ctx.settings().edit().putString(spec.title, choice).apply()
+                                                            if (spec.title == "Accent color") applyAccent(choice)
+                                                            if (spec.title == "Theme mode") when (choice) {
+                                                                "Light" -> setAppTheme(light = true)
+                                                                "AMOLED" -> setAppTheme(light = true, amoled = true)
+                                                                else -> setAppTheme(light = false)
+                                                            }
+                                                            refresh++
+                                                            menu = false
                                                         }
-                                                        refresh++
-                                                        menu = false
-                                                    }
-                                                )
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -213,12 +322,12 @@ fun applyAccent(name: String) {
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Audio tools", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).border(1.dp, LocalContentColor.current.copy(alpha = .07f), RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Audio tools", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Line(Icons.Outlined.Equalizer, "Audio equalizer", "5-band sound tuning, bass boost and virtualizer") { showEqualizer = true }
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Storage & maintenance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).border(1.dp, LocalContentColor.current.copy(alpha = .07f), RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Storage & maintenance", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Line(Icons.Outlined.History, "Clear history", "Remove recent videos and saved resume positions", onClear)
             Line(Icons.Outlined.RestartAlt, "Reset settings", "Restore all supported settings to defaults") {
                 ctx.settings().edit().clear().apply()

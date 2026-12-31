@@ -96,9 +96,14 @@ val Ink = Color(0xFF0B0B0E)
                         LinearProgressIndicator({ (position.toFloat() / hero.duration).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(3.dp).clip(CircleShape), color = Lime, trackColor = Color.White.copy(alpha = .25f))
                     }
                     Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(Lime).clickable { if (hero != null) play(hero.uri) else pick() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), Ink)
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), if (IsLightTheme) Color.White else Ink)
                         Spacer(Modifier.width(7.dp))
-                        Text(if (hero != null) "Resume" else "Pick a video", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (hero != null) "Resume" else "Pick a video",
+                            color = if (IsLightTheme) Color.White else Ink,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
