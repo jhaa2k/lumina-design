@@ -21,25 +21,27 @@ val Ink = Color(0xFF0B0B0E)
 @Composable fun LuminaHome(videos: List<Video>, play: (Uri) -> Unit, pick: () -> Unit) {
     val ctx = LocalContext.current
     val history = ctx.history()
-        val enabled = ctx.opt("Private mode") != "On" && ctx.opt("Resume playback") == "On"
-        val savedUri = history.getString("last_uri", null)?.let(Uri::parse)
-        val savedPosition = savedUri?.let { history.getLong(it.toString(), history.getLong("last_position", 0L)) } ?: 0L
-        val savedDuration = history.getLong("last_duration", 0L)
-        val savedTitle = history.getString("last_title", null) ?: "Recently played"
-        val savedVideo = if (enabled) savedUri?.let { uri ->
-            videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L)
-        }?.takeIf { savedPosition > 0L && (savedDuration <= 0L || savedPosition < savedDuration - 5000L) } else null
-        val incomplete = if (enabled) history.getString("recent", "").orEmpty().split("\n")
-            .filter { it.isNotBlank() }.mapNotNull { raw ->
-                val uri = Uri.parse(raw)
-                val v = videos.find { it.uri == uri }
-                val pos = history.getLong(raw, 0L)
-                v?.takeIf { pos > 0L && (it.duration <= 0L || pos < it.duration - 5000L) }
-            }.distinctBy { it.uri } else emptyList()
-        val hero = savedVideo ?: incomplete.firstOrNull()
-        val position = hero?.let { history.getLong(it.uri.toString(), if (it.uri == savedUri) savedPosition else 0L) } ?: 0L
-        val remaining = (hero?.duration ?: 0L) - position
-        val thumbnailWidth = when (ctx.opt("Home thumbnail size")) { "Compact" -> 132.dp; "Large" -> 190.dp; else -> 158.dp }
+    val enabled = ctx.opt("Private mode") != "On" && ctx.opt("Resume playback") == "On"
+    val savedUri = history.getString("last_uri", null)?.let(Uri::parse)
+    val savedPosition = savedUri?.let { history.getLong("last_position", history.getLong(it.toString(), 0L)) } ?: 0L
+    val savedDuration = history.getLong("last_duration", 0L)
+    val savedTitle = history.getString("last_title", null) ?: "Recently played"
+    val savedVideo = if (enabled) savedUri?.let { uri ->
+        videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L)
+    }?.takeIf { savedPosition > 0L && (savedDuration <= 0L || savedPosition < savedDuration - 3000L) } else null
+    val incomplete = if (enabled) history.getString("recent", "").orEmpty().split("\n")
+        .filter { it.isNotBlank() }.mapNotNull { raw ->
+            val uri = Uri.parse(raw)
+            val v = videos.find { it.uri == uri }
+            val pos = history.getLong(raw, 0L)
+            v?.takeIf { pos > 0L && (it.duration <= 0L || pos < it.duration - 3000L) }
+        }.distinctBy { it.uri } else emptyList()
+    val hero = savedVideo ?: incomplete.firstOrNull()
+    val position = hero?.let {
+        if (it.uri == savedUri) savedPosition else history.getLong(it.uri.toString(), 0L)
+    } ?: 0L
+    val remaining = (hero?.duration ?: 0L) - position
+    val thumbnailWidth = when (ctx.opt("Home thumbnail size")) { "Compact" -> 132.dp; "Large" -> 190.dp; else -> 158.dp }
         Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = .28f), Card, Color(0xFF15151A))))) {
                 if (hero != null) {
@@ -65,7 +67,7 @@ val Ink = Color(0xFF0B0B0E)
                     Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(Lime).clickable { if (hero != null) play(hero.uri) else pick() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), Ink)
                         Spacer(Modifier.width(7.dp))
-                        Text(if (hero != null) "Resume watching" else "Pick a video", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(if (hero != null) "Resume" else "Pick a video", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

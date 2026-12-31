@@ -55,7 +55,14 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
     ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 }.getOrNull() ?: uri.lastPathSegment ?: "Video"
 
-private fun savePlaybackCheckpoint(ctx: Context, uri: Uri, title: String, positionMs: Long, durationMs: Long) {
+private fun savePlaybackCheckpoint(
+    ctx: Context,
+    uri: Uri,
+    title: String,
+    positionMs: Long,
+    durationMs: Long,
+    synchronous: Boolean = false,
+) {
     if (ctx.opt("Private mode") == "On") return
 
     val id = uri.toString()
@@ -65,6 +72,7 @@ private fun savePlaybackCheckpoint(ctx: Context, uri: Uri, title: String, positi
     }
     val thresholdMs = (ctx.opt("Resume threshold").substringBefore(" ").toLongOrNull()?.coerceAtLeast(0L) ?: 0L)
         .coerceAtMost(Long.MAX_VALUE / 1000L) * 1000L
+    val resumePosition = if (ctx.opt("Resume playback") == "On" && position >= thresholdMs) position else 0L
     val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull()?.coerceAtLeast(1) ?: 20
     val prefs = ctx.history()
     val recent = (listOf(id) + prefs.getString("recent", "").orEmpty().split("\n"))
@@ -75,12 +83,14 @@ private fun savePlaybackCheckpoint(ctx: Context, uri: Uri, title: String, positi
         .putString("last_uri", id)
         .putString("last_title", title)
         .putLong("last_duration", duration)
-        .putLong("last_position", position)
+        .putLong("last_position", resumePosition)
+        .putLong(id, resumePosition)
         .putString("recent", recent.joinToString("\n"))
-    if (ctx.opt("Resume playback") == "On") {
-        editor.putLong(id, if (position >= thresholdMs) position else 0L)
+    if (synchronous) {
+        if (!editor.commit()) android.util.Log.e("Lumina", "Could not persist playback resume checkpoint.")
+    } else {
+        editor.apply()
     }
-    editor.apply()
 }
 
 private fun orientation(name: String) = when (name) {
@@ -117,8 +127,15 @@ private fun orientation(name: String) = when (name) {
     // Capture the saved checkpoint before creating ExoPlayer. Passing it to setMediaItem
     // is more reliable than seeking before prepare(), especially for content:// videos.
     val resumePosition = remember(uri) {
-        if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On")
-            prefs.getLong(uri.toString(), 0L).coerceAtLeast(0L) else 0L
+        if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") {
+            val id = uri.toString()
+            val savedPosition = if (prefs.getString("last_uri", null) == id) {
+                prefs.getLong("last_position", prefs.getLong(id, 0L))
+            } else {
+                prefs.getLong(id, 0L)
+            }
+            savedPosition.coerceAtLeast(0L)
+        } else 0L
     }
     val defaultSpeed = remember {
         ctx.opt("Default speed").toFloatOrNull()?.takeIf { it.isFinite() && it in 0.25f..2f } ?: 1f
@@ -184,9 +201,9 @@ private fun orientation(name: String) = when (name) {
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = orientation(ctx.opt("Orientation"))
-        fun save() {
+        fun save(synchronous: Boolean = false) {
             if (!playbackStarted || exo.currentMediaItem == null) return
-            savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration)
+            savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, synchronous)
         }
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
         var initialResumeChecked = resumePosition <= 0L
@@ -216,10 +233,10 @@ private fun orientation(name: String) = when (name) {
             }
         }
         exo.addListener(mediaListener)
-        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) save() }
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) save(synchronous = true) }
         activity.lifecycle.addObserver(observer)
         onDispose {
-            save()
+            save(synchronous = true)
             activity.lifecycle.removeObserver(observer)
             exo.removeListener(mediaListener)
             PlaybackNotificationService.detach(ctx, exo)
