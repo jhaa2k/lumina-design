@@ -54,6 +54,18 @@ private fun Intent.videoUri(): Uri? = when (action) {
     else -> null
 }
 
+private fun MainActivity.persistVideoReadPermission(intent: Intent, uri: Uri) {
+    val hasPersistableGrant = intent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0
+    val hasReadGrant = intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
+    if (!hasPersistableGrant || !hasReadGrant) return
+
+    try {
+        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } catch (error: SecurityException) {
+        android.util.Log.w("Lumina", "The video provider did not allow persistent access.", error)
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private var video by mutableStateOf<Uri?>(null)
 
@@ -71,7 +83,11 @@ class MainActivity : ComponentActivity() {
         }
         if (settings().getBoolean("follow_system", false)) applySystemTheme(this)
         // If Android closed the app in the background, reopen the same video; the player resumes it.
-        video = if (b == null) intent.videoUri() else b.getString("video")?.let(Uri::parse)
+        video = if (b == null) {
+            intent.videoUri()?.also { persistVideoReadPermission(intent, it) }
+        } else {
+            b.getString("video")?.let(Uri::parse)
+        }
         setContent {
             val light = Bg == Color(0xFFF4F5F0)
             val text = if (light) Color(0xFF17181B) else Color.White
@@ -105,7 +121,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.videoUri()?.let { video = it }
+        setIntent(intent)
+        intent.videoUri()?.let {
+            persistVideoReadPermission(intent, it)
+            video = it
+        }
     }
 }
 
