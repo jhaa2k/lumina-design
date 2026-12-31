@@ -69,7 +69,9 @@ class MainActivity : ComponentActivity() {
             "Light" -> { Bg = Color(0xFFF4F5F0); Card = Color.White }
             else -> { Bg = Color(0xFF0B0B0E); Card = Color(0xFF1C1C22) }
         }
-        if (b == null) video = intent.videoUri()
+        if (settings().getBoolean("follow_system", false)) applySystemTheme(this)
+        // If Android closed the app in the background, reopen the same video; the player resumes it.
+        video = if (b == null) intent.videoUri() else b.getString("video")?.let(Uri::parse)
         setContent {
             val light = Bg == Color(0xFFF4F5F0)
             val text = if (light) Color(0xFF17181B) else Color.White
@@ -78,11 +80,22 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors, typography = poppinsType()) {
                 CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins, color = text), LocalContentColor provides text) {
                     val current = video
-                    if (current != null) key(current) { Player(current) { video = null } }
+                    if (current != null) key(current) {
+                        Box(Modifier.fillMaxSize()) {
+                            Player(current) { video = null }
+                            // No pointer input, so touches still reach the player.
+                            if (settings().getString("Night filter", "Off") == "On") Box(Modifier.fillMaxSize().background(Color(0x26FF8A00)))
+                        }
+                    }
                     else Home { video = it }
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        video?.let { outState.putString("video", it.toString()) }
     }
 
     override fun onDestroy() {
@@ -102,8 +115,11 @@ class MainActivity : ComponentActivity() {
     var mode by remember { mutableStateOf(if (ctx.opt("Remember library tab") == "On") ctx.settings().getString("library_tab", ctx.opt("Default library view")) ?: ctx.opt("Default library view") else ctx.opt("Default library view")) }
     var folder by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var gridMode by remember { mutableStateOf(false) }
+    var gridMode by remember { mutableStateOf(ctx.settings().getBoolean("grid_mode", false)) }
     var refresh by remember { mutableIntStateOf(0) }
+    // The player saves as it closes, after this screen is first drawn: draw Home once more.
+    var saved by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { saved++ }
     var videos by remember { mutableStateOf(emptyList<Video>()) }
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
@@ -117,7 +133,7 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(Unit) { ask.launch(permission) }
     LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
     val hiddenUris = ctx.settings().getStringSet("hidden_videos", emptySet()).orEmpty()
-    val recent = remember(videos, refresh, tab, hiddenUris) {
+    val recent = remember(videos, refresh, tab, hiddenUris, saved) {
         ctx.history().getString("recent", "").orEmpty().split("\n")
             .mapNotNull { u -> videos.find { it.uri.toString() == u } }
             .filterNot { ctx.opt("Show hidden videos") != "On" && it.uri.toString() in hiddenUris }
@@ -142,9 +158,9 @@ class MainActivity : ComponentActivity() {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
                 when (tab) {
-                    "Home" -> item { LuminaHome(libraryVideos, play) { pick.launch(arrayOf("video/*")) } }
+                    "Home" -> item { key(saved) { LuminaHome(libraryVideos, play) { pick.launch(arrayOf("video/*")) } } }
                     "Library" -> {
-                        item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip(if (gridMode) "Grid" else "List", gridMode) { gridMode = !gridMode }; Chip("Refresh") { ask.launch(permission); refresh++ } } }
+                        item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip(if (gridMode) "Grid" else "List", gridMode) { gridMode = !gridMode; ctx.settings().edit().putBoolean("grid_mode", gridMode).apply() }; Chip("Refresh") { ask.launch(permission); refresh++ } } }
                         item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }) }
                         val inside = folder
                         if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
@@ -165,7 +181,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    else -> item { SettingsTab(onClear = { ctx.history().edit().clear().apply(); refresh++ }) }
+                    else -> {
+                        item { ExtraSettings() }
+                        item { SettingsTab(onClear = { ctx.history().edit().clear().apply(); refresh++ }) }
+                    }
                 }
             }
         }
