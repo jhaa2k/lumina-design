@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -101,7 +102,7 @@ class MainActivity : ComponentActivity() {
     var mode by remember { mutableStateOf(if (ctx.opt("Remember library tab") == "On") ctx.settings().getString("library_tab", ctx.opt("Default library view")) ?: ctx.opt("Default library view") else ctx.opt("Default library view")) }
     var folder by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var grid by remember { mutableStateOf(ctx.settings().getBoolean("grid", false)) }
+    var gridMode by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var videos by remember { mutableStateOf(emptyList<Video>()) }
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -114,9 +115,17 @@ class MainActivity : ComponentActivity() {
         }
     }
     LaunchedEffect(Unit) { ask.launch(permission) }
-    LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx).filterNot { it.uri.toString() in ctx.hidden() } } }
-    val recent = remember(videos, refresh, tab) { ctx.history().getString("recent", "")!!.split("\n").mapNotNull { u -> videos.find { it.uri.toString() == u } } }
-    val libraryVideos = remember(videos) { if (ctx.opt("Show hidden folders") == "On") videos else videos.filterNot { it.folder.startsWith(".") || it.name.startsWith(".") } }
+    LaunchedEffect(refresh) { videos = withContext(Dispatchers.IO) { loadVideos(ctx) } }
+    val hiddenUris = ctx.settings().getStringSet("hidden_videos", emptySet()).orEmpty()
+    val recent = remember(videos, refresh, tab, hiddenUris) {
+        ctx.history().getString("recent", "").orEmpty().split("\n")
+            .mapNotNull { u -> videos.find { it.uri.toString() == u } }
+            .filterNot { ctx.opt("Show hidden videos") != "On" && it.uri.toString() in hiddenUris }
+    }
+    val libraryVideos = remember(videos, hiddenUris, tab) {
+        videos.filterNot { (!ctx.opt("Show hidden folders").equals("On") && (it.folder.startsWith(".") || it.name.startsWith("."))) ||
+            (!ctx.opt("Show hidden videos").equals("On") && it.uri.toString() in hiddenUris) }
+    }
     val sorted = remember(libraryVideos, tab) {
         val result = when (ctx.opt("Sort by")) {
             "Name" -> libraryVideos.sortedBy { it.name.lowercase() }
@@ -133,18 +142,30 @@ class MainActivity : ComponentActivity() {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
                 when (tab) {
-                    "Home" -> item { LuminaHome(libraryVideos, play, { pick.launch(arrayOf("video/*")) }, { refresh++ }, { ask.launch(permission) }) }
-                    "Library" -> libraryItems(
-                        ctx, mode,
-                        { mode = it; folder = null; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", it).apply() },
-                        folder, { folder = it }, query, { query = it },
-                        grid, { grid = it; ctx.settings().edit().putBoolean("grid", it).apply() },
-                        sorted, recent, play, { refresh++ }, { ask.launch(permission) },
-                    )
-                    else -> {
-                        item { AudioCard() }
-                        item { SettingsTab { ctx.history().edit().clear().apply(); refresh++ } }
+                    "Home" -> item { LuminaHome(libraryVideos, play) { pick.launch(arrayOf("video/*")) } }
+                    "Library" -> {
+                        item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip(if (gridMode) "Grid" else "List", gridMode) { gridMode = !gridMode }; Chip("Refresh") { ask.launch(permission); refresh++ } } }
+                        item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape, placeholder = { Text("Search videos") }) }
+                        val inside = folder
+                        if (videos.isEmpty()) item { Text("No videos found. Allow video access, then tap Refresh.", color = Muted, fontSize = 13.sp) }
+                        if (mode == "Folders" && inside == null && query.isBlank()) {
+                            items(libraryVideos.groupBy { it.folder }.toList()) { (name, list) -> Line(Icons.Outlined.Folder, name, "${list.size} videos") { folder = name } }
+                        } else {
+                            val source = if (mode == "Recent") recent else sorted
+                            val filtered = source.filter { (inside == null || it.folder == inside) && it.name.contains(query, true) }
+                            if (gridMode) {
+                                items(filtered.chunked(2)) { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        pair.forEach { VideoGridCard(it, play) { refresh++ } }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items(filtered) { VideoRow(it, play) { refresh++ } }
+                            }
+                        }
                     }
+                    else -> item { SettingsTab(onClear = { ctx.history().edit().clear().apply(); refresh++ }) }
                 }
             }
         }

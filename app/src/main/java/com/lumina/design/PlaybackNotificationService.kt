@@ -23,7 +23,6 @@ class PlaybackNotificationService : Service() {
         @Volatile var activeTitle: String = "Lumina"
 
         fun attach(context: Context, player: ExoPlayer, title: String) {
-            AudioEffects.apply(context, player.audioSessionId)
             activePlayer = player
             activeTitle = title
             val intent = Intent(context, PlaybackNotificationService::class.java).putExtra(EXTRA_TITLE, title)
@@ -88,9 +87,9 @@ class PlaybackNotificationService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setColor(0xFFC6F432.toInt())
             .setColorized(true)
-        if (compact) builder.addAction(android.R.drawable.ic_media_rew, "Rewind", actionIntent(PlaybackActionReceiver.REWIND, 1))
-        builder.addAction(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "Pause" else "Play", actionIntent(PlaybackActionReceiver.TOGGLE, 2))
-        if (compact) builder.addAction(android.R.drawable.ic_media_ff, "Forward", actionIntent(PlaybackActionReceiver.FORWARD, 3))
+        if (compact) builder.addAction(androidx.core.app.NotificationCompat.Action(android.R.drawable.ic_media_rew, "", actionIntent(PlaybackActionReceiver.REWIND, 1)))
+        builder.addAction(androidx.core.app.NotificationCompat.Action(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, "", actionIntent(PlaybackActionReceiver.TOGGLE, 2)))
+        if (compact) builder.addAction(androidx.core.app.NotificationCompat.Action(android.R.drawable.ic_media_ff, "", actionIntent(PlaybackActionReceiver.FORWARD, 3)))
         return builder.build()
     }
 
