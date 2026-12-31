@@ -178,9 +178,8 @@ private fun orientation(name: String) = when (name) {
         bars.hide(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = orientation(ctx.opt("Orientation"))
         fun save(synchronous: Boolean = false) {
-            if (!playbackStarted || exo.currentMediaItem == null || !resumePositionApplied) return
-            // Never overwrite a valid checkpoint with a temporary zero while prepare/seek is pending.
-            savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, synchronous)
+            if (!playbackStarted || exo.currentMediaItem == null || !resumePositionApplied || !exo.isCurrentMediaItemSeekable) return
+            savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, true, synchronous)
         }
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
         val mediaListener = object : Player.Listener {
@@ -189,6 +188,10 @@ private fun orientation(name: String) = when (name) {
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    positionStore.clear(uri.toString(), synchronous = true)
+                    ctx.history().edit().putLong(uri.toString(), 0L).putLong("last_position", 0L).apply()
+                }
                 if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) playbackStarted = true
                 if (playbackState == Player.STATE_READY && resumePositionApplied && resumePosition > 0L) {
                     android.util.Log.i("Lumina", "Resume checkpoint restored at " + exo.currentPosition + " ms for " + uri)
@@ -235,11 +238,17 @@ private fun orientation(name: String) = when (name) {
         while (true) {
             if (!resumePositionApplied && exo.playbackState == Player.STATE_READY) {
                 if (exo.isCurrentMediaItemSeekable) {
-                    val target = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }?.let { resumePosition.coerceAtMost(it) } ?: resumePosition
+                    val actualDuration = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: C.TIME_UNSET
+                    val target = positionStore.resolve(uri.toString(), resumePosition, actualDuration, true)
+                    if (resumePosition > 0L && target == 0L) {
+                        positionStore.clear(uri.toString())
+                        ctx.history().edit().putLong(uri.toString(), 0L).putLong("last_position", 0L).apply()
+                    }
                     val distance = kotlin.math.abs(exo.currentPosition - target)
                     if (!resumeSeekRequested) {
                         if (distance <= 1000L) {
                             resumePositionApplied = true
+                            if (target > 0L) hud = "Resume from " + time(target)
                             android.util.Log.i("Lumina", "Resume position already active at " + exo.currentPosition + " ms for " + uri)
                             if (startPlaybackAutomatically) exo.play()
                         } else {
@@ -250,6 +259,7 @@ private fun orientation(name: String) = when (name) {
                         }
                     } else if (distance <= 1500L) {
                         resumePositionApplied = true
+                        hud = "Resume from " + time(target)
                         android.util.Log.i("Lumina", "Resume seek completed at " + exo.currentPosition + " ms for " + uri)
                         if (startPlaybackAutomatically) exo.play()
                     }
@@ -264,12 +274,10 @@ private fun orientation(name: String) = when (name) {
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
-            if (++checkpoint % 4 == 0 && playbackStarted &&
-                (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)
+            if (++checkpoint % 20 == 0 && playbackStarted &&
+                exo.playbackState == Player.STATE_READY && exo.isCurrentMediaItemSeekable && resumePositionApplied
             ) {
-                if (resumePositionApplied && (resumePosition <= 0L || exo.isCurrentMediaItemSeekable)) {
-                    savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration)
-                }
+                savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, true)
             }
             delay(250)
             if (!resumePositionApplied) resumeWaitMs += 250
