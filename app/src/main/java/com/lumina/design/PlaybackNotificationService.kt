@@ -101,11 +101,6 @@ class PlaybackNotificationService : Service() {
             "Forward 10 seconds",
             actionIntent(PlaybackActionReceiver.FORWARD, 3)
         )
-        builder.setStyle(
-            NotificationCompat.MediaStyle().setShowActionsInCompactView(
-                if (compact) intArrayOf(0, 1, 2) else intArrayOf(0)
-            )
-        )
         return builder.build()
     }
 
