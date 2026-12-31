@@ -157,6 +157,7 @@ private fun orientation(name: String) = when (name) {
     var landscape by remember { mutableStateOf(ctx.opt("Orientation") != "Portrait") }
     var tracks by remember { mutableStateOf<Int?>(null) }
     var hud by remember { mutableStateOf<String?>(null) }
+    var restartMenu by remember { mutableStateOf(false) }
     val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit", AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Crop", AspectRatioFrameLayout.RESIZE_MODE_FILL to "Stretch")
 
     val subtitle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sub ->
@@ -387,6 +388,24 @@ private fun orientation(name: String) = when (name) {
                         Round(Icons.Outlined.Share, "Share video") {
                             val share = Intent(Intent.ACTION_SEND).apply { type = "video/*"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                             ctx.startActivity(Intent.createChooser(share, "Share video"))
+                        }
+                        Box {
+                            Round(Icons.Outlined.MoreVert, "More options") { restartMenu = true }
+                            DropdownMenu(expanded = restartMenu, onDismissRequest = { restartMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Restart from beginning") },
+                                    onClick = {
+                                        restartMenu = false
+                                        positionStore.clear(uri.toString(), synchronous = true)
+                                        ctx.history().edit().putLong(uri.toString(), 0L).putLong("last_position", 0L).apply()
+                                        resumePositionApplied = true
+                                        resumeSeekRequested = false
+                                        exo.seekTo(0L)
+                                        exo.play()
+                                        hud = "Restarted from beginning"
+                                    }
+                                )
+                            }
                         }
                         Round(Icons.Outlined.ScreenRotation, "Rotate") {
                             landscape = !landscape
