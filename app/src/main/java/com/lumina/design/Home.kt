@@ -29,8 +29,7 @@ val Ink = Color(0xFF0B0B0E)
     val savedUri = history.getString("last_uri", null)?.let(Uri::parse)
     val savedThumbnailUri = history.getString("last_thumbnail_uri", savedUri?.toString())?.let(Uri::parse)
     val savedPosition = savedUri?.let {
-        history.getLong("last_position", 0L).takeIf { position -> position > 0L }
-            ?: history.getLong(it.toString(), 0L)
+        maxOf(history.getLong("last_position", 0L), history.getLong(it.toString(), 0L))
     } ?: 0L
     val savedDuration = history.getLong("last_duration", 0L)
     val savedTitle = history.getString("last_title", null) ?: "Recently played"
@@ -57,15 +56,22 @@ val Ink = Color(0xFF0B0B0E)
         .filter { it.isNotBlank() }.mapNotNull { raw ->
             val uri = Uri.parse(raw)
             val v = videos.find { it.uri == uri }
+                ?: if (uri == savedUri) Video(uri, savedTitle, "Recently played", savedDuration, 0L) else null
             val pos = history.getLong(raw, 0L)
             v?.takeIf {
                 it.uri != savedUri && pos > 0L && (it.duration <= 0L || pos < it.duration - 2000L)
             }
         }.distinctBy { it.uri } else emptyList()
     val hero = savedVideo ?: incomplete.firstOrNull()
-    // Nothing unfinished: show the last video played, or else the newest one on the phone.
-    val lastPlayed = if (ctx.opt("Private mode") != "On") savedUri?.let { uri -> videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L) } else null
-    val card = hero ?: lastPlayed ?: videos.firstOrNull()
+    // Home always prioritizes playback history. Never substitute an unrelated suggested video.
+    val lastPlayed = if (ctx.opt("Private mode") != "On") {
+        savedUri?.let { uri -> videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L) }
+            ?: history.getString("recent", "").orEmpty().split("\n").firstOrNull { it.isNotBlank() }?.let { raw ->
+                val uri = Uri.parse(raw)
+                videos.find { it.uri == uri }
+            }
+    } else null
+    val card = hero ?: lastPlayed
     val position = hero?.let {
         if (it.uri == savedUri) savedPosition else history.getLong(it.uri.toString(), 0L)
     } ?: 0L
@@ -85,7 +91,7 @@ val Ink = Color(0xFF0B0B0E)
                     Icon(Icons.Outlined.Movie, null, Modifier.align(Alignment.TopCenter).padding(top = 36.dp).size(64.dp), tint = Lime.copy(alpha = .65f))
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp)) {
-                    Text(if (hero != null) "RESUME VIDEO" else if (card == null) "YOUR VIDEO LIBRARY" else if (card == lastPlayed) "LAST PLAYED" else "SUGGESTED", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text(if (hero != null) "CONTINUE WATCHING" else if (card != null) "LAST PLAYED" else "YOUR VIDEO LIBRARY", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(card?.name ?: "Ready when you are", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -105,7 +111,7 @@ val Ink = Color(0xFF0B0B0E)
                     Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(Lime).clickable { if (card != null) play(card.uri) else pick() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), Ink)
                         Spacer(Modifier.width(7.dp))
-                        Text(if (hero != null) "Resume" else if (card != null) "Play" else "Pick a video", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(if (hero != null) "Resume" else if (card != null) "Play again" else "Pick a video", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
