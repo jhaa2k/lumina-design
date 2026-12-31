@@ -1,6 +1,8 @@
 package com.lumina.design
 
 import android.content.ContentValues
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -20,6 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,7 +120,7 @@ import androidx.compose.ui.unit.sp
 }
 
 @Composable fun VideoRow(v: Video, play: (Uri) -> Unit, onChanged: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { play(v.uri) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+    Row(Modifier.fillMaxWidth().animateContentSize(tween(220)).clip(RoundedCornerShape(14.dp)).clickable { play(v.uri) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
         Thumb(v.uri, Modifier.size(100.dp, 64.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(v.name.substringBeforeLast(".", v.name), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -127,14 +131,29 @@ import androidx.compose.ui.unit.sp
 }
 
 @Composable fun VideoGridCard(v: Video, play: (Uri) -> Unit, onChanged: () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).clickable { play(v.uri) }.padding(8.dp)) {
-        Box {
-            Thumb(v.uri, Modifier.fillMaxWidth().height(104.dp))
-            Text(time(v.duration), Modifier.align(Alignment.BottomEnd).padding(6.dp).background(androidx.compose.ui.graphics.Color(0xC9000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 9.sp)
+    Column(
+        Modifier.fillMaxWidth().animateContentSize(tween(240)).clip(RoundedCornerShape(20.dp))
+            .background(Card).clickable { play(v.uri) }.padding(9.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.58f).clip(RoundedCornerShape(14.dp))) {
+            Thumb(v.uri, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .42f)))))
+            Box(
+                Modifier.align(Alignment.Center).size(38.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = .58f)),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(23.dp)) }
+            Text(
+                time(v.duration),
+                Modifier.align(Alignment.BottomEnd).padding(7.dp)
+                    .background(Color.Black.copy(alpha = .72f), RoundedCornerShape(7.dp))
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold
+            )
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(v.name.substringBeforeLast(".", v.name), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(v.name.substringBeforeLast(".", v.name), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(v.folder, fontSize = 9.sp, color = Muted, maxLines = 1)
             }
             VideoActions(v, onChanged)
