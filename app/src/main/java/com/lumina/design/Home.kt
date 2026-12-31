@@ -138,7 +138,7 @@ val Ink = Color(0xFF0B0B0E)
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     videos.take(16).forEach { v ->
-                        Column(Modifier.width(thumbnailWidth).clickable { play(v.uri) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.width(thumbnailWidth).animateContentSize(tween(220)).clickable { play(v.uri) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(Modifier.fillMaxWidth().height(thumbnailWidth * .58f).clip(RoundedCornerShape(14.dp))) {
                                 Thumb(v.uri, Modifier.fillMaxSize())
                                 Text(time(v.duration), Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xC9000000), CircleShape).padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 9.sp)
