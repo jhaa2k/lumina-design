@@ -181,6 +181,7 @@ private fun orientation(name: String) = when (name) {
         mutableStateOf(exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)
     }
     var resumePositionApplied by remember(uri) { mutableStateOf(resumePosition <= 0L) }
+    var resumeSeekRequested by remember(uri) { mutableStateOf(false) }
     var pos by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(C.TIME_UNSET) }
     var playing by remember { mutableStateOf(true) }
@@ -217,20 +218,6 @@ private fun orientation(name: String) = when (name) {
             savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, synchronous)
         }
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
-        fun applyResumePositionWhenSeekable() {
-            if (resumePositionApplied || exo.playbackState != Player.STATE_READY ||
-                !exo.isCurrentMediaItemSeekable
-            ) return
-            val duration = exo.duration
-            val target = if (duration > 0L && duration != C.TIME_UNSET) {
-                resumePosition.coerceAtMost(duration)
-            } else {
-                resumePosition
-            }
-            if (kotlin.math.abs(exo.currentPosition - target) > 250L) exo.seekTo(target)
-            resumePositionApplied = true
-            if (startPlaybackAutomatically) exo.play()
-        }
         val mediaListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) save()
@@ -238,14 +225,10 @@ private fun orientation(name: String) = when (name) {
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) playbackStarted = true
-                applyResumePositionWhenSeekable()
                 if (playbackState == Player.STATE_READY && resumePositionApplied && resumePosition > 0L) {
                     android.util.Log.i("Lumina", "Resume checkpoint restored at " + exo.currentPosition + " ms for " + uri)
                 }
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
-            }
-            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                applyResumePositionWhenSeekable()
             }
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo,
@@ -260,7 +243,6 @@ private fun orientation(name: String) = when (name) {
             }
         }
         exo.addListener(mediaListener)
-        applyResumePositionWhenSeekable()
         val observer = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_PAUSE || e == Lifecycle.Event.ON_STOP) save(synchronous = true)
         }
@@ -289,10 +271,23 @@ private fun orientation(name: String) = when (name) {
             if (!resumePositionApplied && exo.playbackState == Player.STATE_READY) {
                 if (exo.isCurrentMediaItemSeekable) {
                     val target = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }?.let { resumePosition.coerceAtMost(it) } ?: resumePosition
-                    if (kotlin.math.abs(exo.currentPosition - target) > 250L) exo.seekTo(target)
-                    resumePositionApplied = true
-                    android.util.Log.i("Lumina", "Resume restored at " + target + " ms for " + uri)
-                    if (startPlaybackAutomatically) exo.play()
+                    val distance = kotlin.math.abs(exo.currentPosition - target)
+                    if (!resumeSeekRequested) {
+                        if (distance <= 1000L) {
+                            resumePositionApplied = true
+                            android.util.Log.i("Lumina", "Resume position already active at " + exo.currentPosition + " ms for " + uri)
+                            if (startPlaybackAutomatically) exo.play()
+                        } else {
+                            // Do not allow pause/stop callbacks to save the initial zero position
+                            // while ExoPlayer is still processing this asynchronous seek.
+                            resumeSeekRequested = true
+                            exo.seekTo(target)
+                        }
+                    } else if (distance <= 1500L) {
+                        resumePositionApplied = true
+                        android.util.Log.i("Lumina", "Resume seek completed at " + exo.currentPosition + " ms for " + uri)
+                        if (startPlaybackAutomatically) exo.play()
+                    }
                 } else if (resumeWaitMs >= 12000) {
                     android.util.Log.w("Lumina", "Resume not supported by this video source: " + uri)
                     hud = "This video does not support resume seeking"
