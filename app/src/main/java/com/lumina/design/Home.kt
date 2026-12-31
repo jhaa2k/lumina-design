@@ -26,9 +26,9 @@ val Ink = Color(0xFF0B0B0E)
         val savedPosition = savedUri?.let { history.getLong(it.toString(), history.getLong("last_position", 0L)) } ?: 0L
         val savedDuration = history.getLong("last_duration", 0L)
         val savedTitle = history.getString("last_title", null) ?: "Recently played"
-        val savedVideo = savedUri?.let { uri ->
+        val savedVideo = if (enabled) savedUri?.let { uri ->
             videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L)
-        }?.takeIf { savedPosition > 0L && (savedDuration <= 0L || savedPosition < savedDuration - 5000L) }
+        }?.takeIf { savedPosition > 0L && (savedDuration <= 0L || savedPosition < savedDuration - 5000L) } else null
         val incomplete = if (enabled) history.getString("recent", "").orEmpty().split("\n")
             .filter { it.isNotBlank() }.mapNotNull { raw ->
                 val uri = Uri.parse(raw)
