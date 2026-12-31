@@ -1,6 +1,8 @@
 package com.lumina.design
 
 import android.net.Uri
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -69,8 +71,8 @@ val Ink = Color(0xFF0B0B0E)
     } ?: 0L
     val remaining = (hero?.duration ?: 0L) - position
     val thumbnailWidth = when (ctx.opt("Home thumbnail size")) { "Compact" -> 132.dp; "Large" -> 190.dp; else -> 158.dp }
-    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = .28f), Card, Color(0xFF15151A))))) {
+    Column(Modifier.animateContentSize(tween(260)), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            Box(Modifier.fillMaxWidth().height(300.dp).animateContentSize(tween(280)).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = .28f), Card, Color(0xFF15151A))))) {
                 if (card != null) {
                     Thumb(
                         if (card.uri == savedUri) savedThumbnailUri ?: card.uri else card.uri,
@@ -116,7 +118,7 @@ val Ink = Color(0xFF0B0B0E)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     incomplete.take(12).forEach { v ->
                         val at = history.getLong(v.uri.toString(), 0L)
-                        Column(Modifier.width(thumbnailWidth).clickable { play(v.uri) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.width(thumbnailWidth).animateContentSize(tween(220)).clickable { play(v.uri) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(Modifier.fillMaxWidth().height(thumbnailWidth * .58f).clip(RoundedCornerShape(14.dp))) {
                                 Thumb(v.uri, Modifier.fillMaxSize(), at)
                                 Text(time(v.duration), Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xC9000000), CircleShape).padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 9.sp)
