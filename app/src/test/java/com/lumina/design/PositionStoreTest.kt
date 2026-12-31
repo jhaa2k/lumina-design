@@ -9,8 +9,8 @@ class PositionStoreTest {
         assertEquals(0L, PositionStore.normalize(0L, 60_000L))
     }
 
-    @Test fun clampsWhenVideoDurationShrinks() {
-        assertEquals(55_000L, PositionStore.normalize(70_000L, 60_000L - 10_000L))
+    @Test fun changedDurationThatPlacesCheckpointAtEndTreatsVideoAsFinished() {
+        assertEquals(0L, PositionStore.normalize(70_000L, 60_000L))
     }
 
     @Test fun treatsLastFiveSecondsAsFinished() {
