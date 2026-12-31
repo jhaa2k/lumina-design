@@ -76,7 +76,7 @@ class PlaybackNotificationService : Service() {
         val playing = player?.isPlaying == true
         val compact = applicationContext.settings().getString("Notification buttons", "Play/Pause + Seek") != "Play/Pause only"
         val builder = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (applicationContext.settings().getString("Show video title", "On") == "On") activeTitle else "Lumina")
             .setContentText(if (playing) "Now playing" else "Playback paused")
             .setContentIntent(PendingIntent.getActivity(this, 10, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -86,10 +86,21 @@ class PlaybackNotificationService : Service() {
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setColor(0xFFC6F432.toInt())
-            .setColorized(true)
-        if (compact) builder.addAction(androidx.core.app.NotificationCompat.Action(android.R.drawable.ic_media_rew, "", actionIntent(PlaybackActionReceiver.REWIND, 1)))
-        builder.addAction(androidx.core.app.NotificationCompat.Action(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, "", actionIntent(PlaybackActionReceiver.TOGGLE, 2)))
-        if (compact) builder.addAction(androidx.core.app.NotificationCompat.Action(android.R.drawable.ic_media_ff, "", actionIntent(PlaybackActionReceiver.FORWARD, 3)))
+        if (compact) builder.addAction(
+            R.drawable.ic_notification_rewind,
+            "Rewind 10 seconds",
+            actionIntent(PlaybackActionReceiver.REWIND, 1)
+        )
+        builder.addAction(
+            if (playing) R.drawable.ic_notification_pause else R.drawable.ic_notification_play,
+            if (playing) "Pause" else "Play",
+            actionIntent(PlaybackActionReceiver.TOGGLE, 2)
+        )
+        if (compact) builder.addAction(
+            R.drawable.ic_notification_forward,
+            "Forward 10 seconds",
+            actionIntent(PlaybackActionReceiver.FORWARD, 3)
+        )
         return builder.build()
     }
 
