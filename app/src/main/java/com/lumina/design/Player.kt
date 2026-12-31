@@ -12,6 +12,7 @@ import android.util.TypedValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
