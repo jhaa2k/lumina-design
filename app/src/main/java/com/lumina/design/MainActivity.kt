@@ -8,6 +8,13 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -173,10 +180,15 @@ class MainActivity : ComponentActivity() {
     BackHandler(folder != null) { folder = null }
 
     Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
-        key(tab) {
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 16 }) togetherWith (fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { -it / 16 }) },
+            label = "home-tab-transition"
+        ) { activeTab ->
+            key(activeTab) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { Text(if (tab == "Home") "Lumina" else tab, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
-                when (tab) {
+                item { Text(if (activeTab == "Home") "Lumina" else activeTab, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+                when (activeTab) {
                     "Home" -> item { key(saved) { LuminaHome(libraryVideos, play) { pick.launch(arrayOf("video/*")) } } }
                     "Library" -> {
                         item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Folders", "Videos", "Recent").forEach { m -> Chip(m, mode == m) { mode = m; if (ctx.opt("Remember library tab") == "On") ctx.settings().edit().putString("library_tab", m).apply(); folder = null } }; Chip(if (gridMode) "Grid" else "List", gridMode) { gridMode = !gridMode; ctx.settings().edit().putBoolean("grid_mode", gridMode).apply() }; Chip("Refresh") { ask.launch(permission); refresh++ } } }
@@ -202,6 +214,7 @@ class MainActivity : ComponentActivity() {
                     }
                     else -> item { ModernSettings { ctx.history().edit().clear().apply(); refresh++ } }
                 }
+            }
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).background(Color(0xF216161B), CircleShape).border(1.dp, Color(0x14FFFFFF), CircleShape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
