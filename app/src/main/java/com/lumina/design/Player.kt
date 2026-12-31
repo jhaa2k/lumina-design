@@ -62,45 +62,17 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
     ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 }.getOrNull() ?: uri.lastPathSegment ?: "Video"
 
-private fun savePlaybackCheckpoint(
-    ctx: Context,
-    uri: Uri,
-    title: String,
-    positionMs: Long,
-    durationMs: Long,
-    synchronous: Boolean = false,
-) {
-    if (ctx.opt("Private mode") == "On") return
-
-    val id = uri.toString()
+private fun savePlaybackCheckpoint(ctx: Context, uri: Uri, title: String, positionMs: Long, durationMs: Long, seekable: Boolean, synchronous: Boolean = false) {
+    if (ctx.opt("Private mode") == "On" || !seekable) return
+    val store = PositionStore(ctx)
+    val saved = store.save(uri.toString(), positionMs, durationMs, seekable, synchronous)
     val duration = durationMs.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
-    val position = positionMs.coerceAtLeast(0L).let {
-        if (duration > 0L && it >= duration - 2000L) 0L else it
-    }
-    val thresholdMs = (ctx.opt("Resume threshold").substringBefore(" ").toLongOrNull()?.coerceAtLeast(0L) ?: 0L)
-        .coerceAtMost(Long.MAX_VALUE / 1000L) * 1000L
-    val resumePosition = if (ctx.opt("Resume playback") == "On" && position >= thresholdMs) position else 0L
     val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull()?.coerceAtLeast(1) ?: 20
     val prefs = ctx.history()
-    val recent = (listOf(id) + prefs.getString("recent", "").orEmpty().split("\n"))
-        .filter { it.isNotBlank() }
-        .distinct()
-        .take(recentLimit)
-    val editor = prefs.edit()
-        .putString("last_uri", id)
-        .putString("last_thumbnail_uri", id)
-        .putString("last_title", title)
-        .putLong("last_duration", duration)
-        .putLong("last_position", resumePosition)
-        .putLong(id, resumePosition)
-        .putString("recent", recent.joinToString("\n"))
-    if (synchronous) {
-        if (!editor.commit()) android.util.Log.e("Lumina", "Could not persist playback resume checkpoint.")
-    } else {
-        editor.apply()
-    }
+    val recent = (listOf(uri.toString()) + prefs.getString("recent", "").orEmpty().split("\n")).filter { it.isNotBlank() }.distinct().take(recentLimit)
+    val editor = prefs.edit().putString("last_uri", uri.toString()).putString("last_thumbnail_uri", uri.toString()).putString("last_title", title).putLong("last_duration", duration).putLong("last_position", saved).putLong(uri.toString(), saved).putString("recent", recent.joinToString("\n"))
+    if (synchronous) { if (!editor.commit()) android.util.Log.e("Lumina", "Could not persist playback history.") } else editor.apply()
 }
-
 private fun orientation(name: String) = when (name) {
     "Portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     "Landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -135,16 +107,9 @@ private fun orientation(name: String) = when (name) {
     val startPlaybackAutomatically = remember { ctx.opt("Start playback automatically") != "Off" }
     // Capture the saved checkpoint before creating ExoPlayer. Passing it to setMediaItem
     // is more reliable than seeking before prepare(), especially for content:// videos.
+    val positionStore = remember { PositionStore(ctx) }
     val resumePosition = remember(uri) {
-        if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") {
-            val id = uri.toString()
-            val savedPosition = if (prefs.getString("last_uri", null) == id) {
-                maxOf(prefs.getLong("last_position", 0L), prefs.getLong(id, 0L))
-            } else {
-                prefs.getLong(id, 0L)
-            }
-            savedPosition.coerceAtLeast(0L)
-        } else 0L
+        if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") positionStore.load(uri.toString()) else 0L
     }
     val defaultSpeed = remember {
         ctx.opt("Default speed").toFloatOrNull()?.takeIf { it.isFinite() && it in 0.25f..2f } ?: 1f
