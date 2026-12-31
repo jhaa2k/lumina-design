@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity() {
             label = "home-tab-transition"
         ) { activeTab ->
             key(activeTab) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyColumn(Modifier.fillMaxSize().animateContentSize(tween(220)), contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { Text(if (activeTab == "Home") "Lumina" else activeTab, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
                 when (activeTab) {
                     "Home" -> item { key(saved) { LuminaHome(libraryVideos, play) { pick.launch(arrayOf("video/*")) } } }
@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).background(Color(0xF216161B), CircleShape).border(1.dp, Color(0x14FFFFFF), CircleShape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.align(Alignment.BottomCenter).animateContentSize(tween(180)).padding(bottom = 16.dp).background(Color(0xF216161B), CircleShape).border(1.dp, Color(0x14FFFFFF), CircleShape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("Home" to Icons.Outlined.Home, "Library" to Icons.Outlined.Folder, "Settings" to Icons.Outlined.Tune).forEach { (n, i) ->
                 val on = tab == n
                 Row(Modifier.clip(CircleShape).background(if (on) Lime else Color.Transparent).clickable { tab = n; folder = null }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
