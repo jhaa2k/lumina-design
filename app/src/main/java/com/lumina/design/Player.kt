@@ -92,7 +92,16 @@ private fun orientation(name: String) = when (name) {
         if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On")
             prefs.getLong(uri.toString(), 0L).coerceAtLeast(0L) else 0L
     }
-    var speed by remember { mutableFloatStateOf(ctx.opt("Default speed").toFloat()) }
+    val defaultSpeed = remember {
+        ctx.opt("Default speed").toFloatOrNull()?.takeIf { it.isFinite() && it in 0.25f..2f } ?: 1f
+    }
+    var speed by remember {
+        val rememberedSpeed = prefs.getString("last_speed", null)?.toFloatOrNull()
+            ?.takeIf { it.isFinite() && it in 0.25f..2f }
+        mutableFloatStateOf(
+            if (ctx.opt("Remember playback speed") == "On") rememberedSpeed ?: defaultSpeed else defaultSpeed
+        )
+    }
     var loop by remember { mutableStateOf(ctx.opt("Loop by default") == "On") }
     val exo = remember {
         ExoPlayer.Builder(ctx).build().apply {
