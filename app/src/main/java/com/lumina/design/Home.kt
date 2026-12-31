@@ -61,6 +61,9 @@ val Ink = Color(0xFF0B0B0E)
             }
         }.distinctBy { it.uri } else emptyList()
     val hero = savedVideo ?: incomplete.firstOrNull()
+    // Nothing unfinished: show the last video played, or else the newest one on the phone.
+    val lastPlayed = if (ctx.opt("Private mode") != "On") videos.find { it.uri == savedUri } else null
+    val card = hero ?: lastPlayed ?: videos.firstOrNull()
     val position = hero?.let {
         if (it.uri == savedUri) savedPosition else history.getLong(it.uri.toString(), 0L)
     } ?: 0L
@@ -68,22 +71,24 @@ val Ink = Color(0xFF0B0B0E)
     val thumbnailWidth = when (ctx.opt("Home thumbnail size")) { "Compact" -> 132.dp; "Large" -> 190.dp; else -> 158.dp }
     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = .28f), Card, Color(0xFF15151A))))) {
-                if (hero != null) {
+                if (card != null) {
                     Thumb(
-                        if (hero.uri == savedUri) savedThumbnailUri ?: hero.uri else hero.uri,
+                        if (card.uri == savedUri) savedThumbnailUri ?: card.uri else card.uri,
                         Modifier.fillMaxSize(),
                         position
                     )
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0000000)))))
                 } else {
-                    Icon(Icons.Outlined.Movie, null, Modifier.align(Alignment.Center).size(76.dp), tint = Lime.copy(alpha = .65f))
+                    // Kept at the top so it never sits behind the text.
+                    Icon(Icons.Outlined.Movie, null, Modifier.align(Alignment.TopCenter).padding(top = 36.dp).size(64.dp), tint = Lime.copy(alpha = .65f))
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp)) {
-                    Text(if (hero != null) "RESUME VIDEO" else "YOUR VIDEO LIBRARY", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text(if (hero != null) "RESUME VIDEO" else if (card == null) "YOUR VIDEO LIBRARY" else if (card == lastPlayed) "LAST PLAYED" else "SUGGESTED", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text(hero?.name ?: "Ready when you are", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(card?.name ?: "Ready when you are", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        if (hero == null) "Choose a video from your device to start watching"
+                        if (card == null) "Choose a video from your device to start watching"
+                        else if (hero == null) "${time(card.duration)} · ${card.folder}"
                         else if (remaining > 0L) "${time(position)} watched · ${time(remaining)} left"
                         else "Continue from where you stopped",
                         color = Color(0xFFD0D0D5), fontSize = 11.sp
@@ -95,10 +100,10 @@ val Ink = Color(0xFF0B0B0E)
                         Spacer(Modifier.height(10.dp))
                         LinearProgressIndicator({ (position.toFloat() / hero.duration).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(3.dp).clip(CircleShape), color = Lime, trackColor = Color.White.copy(alpha = .25f))
                     }
-                    Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(Lime).clickable { if (hero != null) play(hero.uri) else pick() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(Lime).clickable { if (card != null) play(card.uri) else pick() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), Ink)
                         Spacer(Modifier.width(7.dp))
-                        Text(if (hero != null) "Resume" else "Pick a video", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(if (hero != null) "Resume" else if (card != null) "Play" else "Pick a video", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
