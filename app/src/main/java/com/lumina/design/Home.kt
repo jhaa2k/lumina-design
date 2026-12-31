@@ -48,7 +48,7 @@ val Ink = Color(0xFF0B0B0E)
             }
         }
     }
-    val savedVideo = if (enabled && sourceAvailable == true) savedUri?.let { uri ->
+    val savedVideo = if (enabled) savedUri?.let { uri ->
         videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L)
     }?.takeIf { savedPosition > 0L && (savedDuration <= 0L || savedPosition < savedDuration - 2000L) } else null
     val incomplete = if (enabled) history.getString("recent", "").orEmpty().split("\n")
@@ -62,7 +62,7 @@ val Ink = Color(0xFF0B0B0E)
         }.distinctBy { it.uri } else emptyList()
     val hero = savedVideo ?: incomplete.firstOrNull()
     // Nothing unfinished: show the last video played, or else the newest one on the phone.
-    val lastPlayed = if (ctx.opt("Private mode") != "On") videos.find { it.uri == savedUri } else null
+    val lastPlayed = if (ctx.opt("Private mode") != "On") savedUri?.let { uri -> videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L) } else null
     val card = hero ?: lastPlayed ?: videos.firstOrNull()
     val position = hero?.let {
         if (it.uri == savedUri) savedPosition else history.getLong(it.uri.toString(), 0L)
@@ -93,8 +93,8 @@ val Ink = Color(0xFF0B0B0E)
                         else "Continue from where you stopped",
                         color = Color(0xFFD0D0D5), fontSize = 11.sp
                     )
-                    if (enabled && savedPosition > 0L && sourceAvailable == false) {
-                        Text("Saved video is unavailable. Pick it again to continue.", color = Color(0xFFD0D0D5), fontSize = 11.sp)
+                    if (enabled && savedUri != null && sourceAvailable == false) {
+                        Text("File access expired. Choose this video again to restore access.", color = Color(0xFFD0D0D5), fontSize = 11.sp)
                     }
                     if (hero != null && hero.duration > 0L) {
                         Spacer(Modifier.height(10.dp))
