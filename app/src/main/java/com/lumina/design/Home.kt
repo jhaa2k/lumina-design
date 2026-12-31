@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 val Ink = Color(0xFF0B0B0E)
 
@@ -23,18 +25,40 @@ val Ink = Color(0xFF0B0B0E)
     val history = ctx.history()
     val enabled = ctx.opt("Private mode") != "On" && ctx.opt("Resume playback") == "On"
     val savedUri = history.getString("last_uri", null)?.let(Uri::parse)
-    val savedPosition = savedUri?.let { history.getLong("last_position", history.getLong(it.toString(), 0L)) } ?: 0L
+    val savedThumbnailUri = history.getString("last_thumbnail_uri", savedUri?.toString())?.let(Uri::parse)
+    val savedPosition = savedUri?.let {
+        history.getLong("last_position", 0L).takeIf { position -> position > 0L }
+            ?: history.getLong(it.toString(), 0L)
+    } ?: 0L
     val savedDuration = history.getLong("last_duration", 0L)
     val savedTitle = history.getString("last_title", null) ?: "Recently played"
-    val savedVideo = if (enabled) savedUri?.let { uri ->
+    val sourceAvailable by produceState<Boolean?>(null, enabled, savedUri) {
+        value = if (!enabled || savedUri == null) {
+            false
+        } else {
+            withContext(Dispatchers.IO) {
+                try {
+                    ctx.contentResolver.openFileDescriptor(savedUri, "r")?.use { true } ?: false
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w("Lumina", "Saved resume video is no longer accessible.", error)
+                    false
+                }
+            }
+        }
+    }
+    val savedVideo = if (enabled && sourceAvailable == true) savedUri?.let { uri ->
         videos.find { it.uri == uri } ?: Video(uri, savedTitle, "Recently played", savedDuration, 0L)
-    }?.takeIf { savedPosition > 0L && (savedDuration <= 0L || savedPosition < savedDuration - 3000L) } else null
+    }?.takeIf { savedPosition > 0L && (savedDuration <= 0L || savedPosition < savedDuration - 2000L) } else null
     val incomplete = if (enabled) history.getString("recent", "").orEmpty().split("\n")
         .filter { it.isNotBlank() }.mapNotNull { raw ->
             val uri = Uri.parse(raw)
             val v = videos.find { it.uri == uri }
             val pos = history.getLong(raw, 0L)
-            v?.takeIf { pos > 0L && (it.duration <= 0L || pos < it.duration - 3000L) }
+            v?.takeIf {
+                it.uri != savedUri && pos > 0L && (it.duration <= 0L || pos < it.duration - 2000L)
+            }
         }.distinctBy { it.uri } else emptyList()
     val hero = savedVideo ?: incomplete.firstOrNull()
     val position = hero?.let {
@@ -42,10 +66,14 @@ val Ink = Color(0xFF0B0B0E)
     } ?: 0L
     val remaining = (hero?.duration ?: 0L) - position
     val thumbnailWidth = when (ctx.opt("Home thumbnail size")) { "Compact" -> 132.dp; "Large" -> 190.dp; else -> 158.dp }
-        Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = .28f), Card, Color(0xFF15151A))))) {
                 if (hero != null) {
-                    Thumb(hero.uri, Modifier.fillMaxSize(), position)
+                    Thumb(
+                        if (hero.uri == savedUri) savedThumbnailUri ?: hero.uri else hero.uri,
+                        Modifier.fillMaxSize(),
+                        position
+                    )
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0000000)))))
                 } else {
                     Icon(Icons.Outlined.Movie, null, Modifier.align(Alignment.Center).size(76.dp), tint = Lime.copy(alpha = .65f))
@@ -60,6 +88,9 @@ val Ink = Color(0xFF0B0B0E)
                         else "Continue from where you stopped",
                         color = Color(0xFFD0D0D5), fontSize = 11.sp
                     )
+                    if (enabled && savedPosition > 0L && sourceAvailable == false) {
+                        Text("Saved video is unavailable. Pick it again to continue.", color = Color(0xFFD0D0D5), fontSize = 11.sp)
+                    }
                     if (hero != null && hero.duration > 0L) {
                         Spacer(Modifier.height(10.dp))
                         LinearProgressIndicator({ (position.toFloat() / hero.duration).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(3.dp).clip(CircleShape), color = Lime, trackColor = Color.White.copy(alpha = .25f))

@@ -68,7 +68,7 @@ private fun savePlaybackCheckpoint(
     val id = uri.toString()
     val duration = durationMs.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
     val position = positionMs.coerceAtLeast(0L).let {
-        if (duration > 0L && it >= duration - 3000L) 0L else it
+        if (duration > 0L && it >= duration - 2000L) 0L else it
     }
     val thresholdMs = (ctx.opt("Resume threshold").substringBefore(" ").toLongOrNull()?.coerceAtLeast(0L) ?: 0L)
         .coerceAtMost(Long.MAX_VALUE / 1000L) * 1000L
@@ -81,6 +81,7 @@ private fun savePlaybackCheckpoint(
         .take(recentLimit)
     val editor = prefs.edit()
         .putString("last_uri", id)
+        .putString("last_thumbnail_uri", id)
         .putString("last_title", title)
         .putLong("last_duration", duration)
         .putLong("last_position", resumePosition)
@@ -124,6 +125,7 @@ private fun orientation(name: String) = when (name) {
     val showSeekButtons = remember { ctx.opt("Show rewind and forward") == "On" }
     val playerVolume = remember { (ctx.opt("Player volume").removeSuffix("%").toFloatOrNull() ?: 100f) / 100f }
     val notifyPlayback = remember { ctx.opt("Playback notification") != "Off" }
+    val startPlaybackAutomatically = remember { ctx.opt("Start playback automatically") != "Off" }
     // Capture the saved checkpoint before creating ExoPlayer. Passing it to setMediaItem
     // is more reliable than seeking before prepare(), especially for content:// videos.
     val resumePosition = remember(uri) {
@@ -164,7 +166,7 @@ private fun orientation(name: String) = when (name) {
             setPlaybackSpeed(speed)
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             prepare()
-            if (ctx.opt("Start playback automatically") != "Off") play()
+            if (startPlaybackAutomatically && resumePosition <= 0L) play()
         }
     }
     var audioEffects by remember { mutableStateOf<AudioEffectsController?>(null) }
@@ -206,7 +208,21 @@ private fun orientation(name: String) = when (name) {
             savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, synchronous)
         }
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
-        var initialResumeChecked = resumePosition <= 0L
+        var resumePositionApplied = resumePosition <= 0L
+        fun applyResumePositionWhenSeekable() {
+            if (resumePositionApplied || exo.playbackState != Player.STATE_READY ||
+                !exo.isCurrentMediaItemSeekable
+            ) return
+            val duration = exo.duration
+            val target = if (duration > 0L && duration != C.TIME_UNSET) {
+                resumePosition.coerceAtMost(duration)
+            } else {
+                resumePosition
+            }
+            if (kotlin.math.abs(exo.currentPosition - target) > 250L) exo.seekTo(target)
+            resumePositionApplied = true
+            if (startPlaybackAutomatically) exo.play()
+        }
         val mediaListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) save()
@@ -214,15 +230,19 @@ private fun orientation(name: String) = when (name) {
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) playbackStarted = true
-                // Re-assert the checkpoint once the source has a real timeline. Some
-                // content providers ignore the initial start position until READY.
-                if (playbackState == Player.STATE_READY && !initialResumeChecked) {
-                    initialResumeChecked = true
-                    if (exo.isCurrentMediaItemSeekable && exo.currentPosition < resumePosition - 1500L) {
-                        exo.seekTo(resumePosition)
-                    }
+                applyResumePositionWhenSeekable()
+                if (playbackState == Player.STATE_READY && resumePosition > 0L &&
+                    !resumePositionApplied && !exo.isCurrentMediaItemSeekable
+                ) {
+                    android.util.Log.w("Lumina", "This video source does not support seeking; starting from the beginning.")
+                    hud = "Resume is unavailable for this video"
+                    resumePositionApplied = true
+                    if (startPlaybackAutomatically) exo.play()
                 }
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
+            }
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                applyResumePositionWhenSeekable()
             }
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo,
@@ -231,9 +251,16 @@ private fun orientation(name: String) = when (name) {
             ) {
                 save()
             }
+            override fun onPlayerError(error: PlaybackException) {
+                android.util.Log.e("Lumina", "Could not play video: $uri", error)
+                hud = "This video could not be opened"
+            }
         }
         exo.addListener(mediaListener)
-        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) save(synchronous = true) }
+        applyResumePositionWhenSeekable()
+        val observer = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_PAUSE || e == Lifecycle.Event.ON_STOP) save(synchronous = true)
+        }
         activity.lifecycle.addObserver(observer)
         onDispose {
             save(synchronous = true)
@@ -259,7 +286,7 @@ private fun orientation(name: String) = when (name) {
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
-            if (++checkpoint % 4 == 0 && playbackStarted &&
+            if (++checkpoint % 16 == 0 && playbackStarted &&
                 (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)
             ) {
                 savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration)
