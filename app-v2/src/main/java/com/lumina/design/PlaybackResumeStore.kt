@@ -16,7 +16,7 @@ class PlaybackResumeStore(context: Context) {
     }
 
     @Synchronized
-    fun save(videoId: String, positionMs: Long, durationMs: Long, synchronous: Boolean = false): Long {
+    fun save(videoId: String, positionMs: Long, durationMs: Long, thresholdMs: Long = 0L, synchronous: Boolean = false): Long {
         if (videoId.isBlank() || positionMs <= 0L) {
             if (videoId.isNotBlank()) clear(videoId, synchronous)
             return 0L
@@ -24,7 +24,7 @@ class PlaybackResumeStore(context: Context) {
 
         val normalized = if (durationMs > 0L && durationMs != androidx.media3.common.C.TIME_UNSET) {
             val clamped = positionMs.coerceAtMost(durationMs)
-            if (durationMs - clamped <= 5_000L) 0L else clamped
+            if (durationMs - clamped <= thresholdMs.coerceAtLeast(0L)) 0L else clamped
         } else positionMs
 
         if (normalized <= 0L) {
