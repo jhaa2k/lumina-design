@@ -64,8 +64,8 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
 
 private fun savePlaybackCheckpoint(ctx: Context, uri: Uri, title: String, positionMs: Long, durationMs: Long, seekable: Boolean, synchronous: Boolean = false) {
     if (ctx.opt("Private mode") == "On" || !seekable) return
-    val store = PositionStore(ctx)
-    val saved = store.save(uri.toString(), positionMs, durationMs, seekable, synchronous)
+    val resumeStore = PlaybackResumeStore(ctx)
+    val saved = resumeStore.save(uri.toString(), positionMs, durationMs, synchronous)
     val duration = durationMs.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
     val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull()?.coerceAtLeast(1) ?: 20
     val prefs = ctx.history()
@@ -107,11 +107,10 @@ private fun orientation(name: String) = when (name) {
     val startPlaybackAutomatically = remember { ctx.opt("Start playback automatically") != "Off" }
     // Capture the saved checkpoint before creating ExoPlayer. Passing it to setMediaItem
     // is more reliable than seeking before prepare(), especially for content:// videos.
-    val positionStore = remember { PositionStore(ctx) }
+    val resumeStore = remember { PlaybackResumeStore(ctx) }
     val resumePosition = remember(uri) {
-        if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") {
-            // Read both the dedicated V2 store and the history checkpoint as a recovery path.
-            maxOf(positionStore.load(uri.toString()), prefs.getLong(uri.toString(), 0L)).coerceAtLeast(0L)
+        if (ctx.opt("Resume playback") != "Off" && ctx.opt("Private mode") != "On") {
+            resumeStore.load(uri.toString())
         } else 0L
     }
     val defaultSpeed = remember {
@@ -179,8 +178,9 @@ private fun orientation(name: String) = when (name) {
         bars.hide(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = orientation(ctx.opt("Orientation"))
         fun save(synchronous: Boolean = false) {
-            if (exo.currentMediaItem == null || exo.playbackState != Player.STATE_READY || !exo.isCurrentMediaItemSeekable) return
-            savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, true, synchronous)
+            if (exo.currentMediaItem == null || !exo.isCurrentMediaItemSeekable) return
+            val position = exo.currentPosition
+            if (position > 0L) savePlaybackCheckpoint(ctx, uri, title, position, exo.duration, true, synchronous)
         }
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
         val mediaListener = object : Player.Listener {
@@ -190,8 +190,8 @@ private fun orientation(name: String) = when (name) {
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
-                    positionStore.clear(uri.toString(), synchronous = true)
-                    ctx.history().edit().putLong(uri.toString(), 0L).putLong("last_position", 0L).apply()
+                    resumeStore.clear(uri.toString(), synchronous = true)
+                    ctx.history().edit().putLong("last_position", 0L).apply()
                 }
                 if (playbackState == Player.STATE_READY && resumePosition > 0L) {
                     android.util.Log.i("LuminaV2", "Media item prepared with resume start position " + resumePosition + " ms for " + uri)
@@ -243,10 +243,11 @@ private fun orientation(name: String) = when (name) {
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
-            if (exo.playbackState == Player.STATE_READY && exo.isCurrentMediaItemSeekable) {
+            if (exo.currentMediaItem != null && exo.isCurrentMediaItemSeekable &&
+                (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_BUFFERING)) {
                 savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, true)
             }
-            delay(1000)
+            delay(750)
         }
     }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
@@ -361,8 +362,8 @@ private fun orientation(name: String) = when (name) {
                                     text = { Text("Restart from beginning") },
                                     onClick = {
                                         restartMenu = false
-                                        positionStore.clear(uri.toString(), synchronous = true)
-                                        ctx.history().edit().putLong(uri.toString(), 0L).putLong("last_position", 0L).apply()
+                                        resumeStore.clear(uri.toString(), synchronous = true)
+                                        ctx.history().edit().putLong("last_position", 0L).apply()
                                         exo.seekTo(0L)
                                         exo.play()
                                         hud = "Restarted from beginning"
