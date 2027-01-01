@@ -363,8 +363,6 @@ private fun orientation(name: String) = when (name) {
                                         restartMenu = false
                                         positionStore.clear(uri.toString(), synchronous = true)
                                         ctx.history().edit().putLong(uri.toString(), 0L).putLong("last_position", 0L).apply()
-                                        resumePositionApplied = true
-                                        resumeSeekRequested = false
                                         exo.seekTo(0L)
                                         exo.play()
                                         hud = "Restarted from beginning"
