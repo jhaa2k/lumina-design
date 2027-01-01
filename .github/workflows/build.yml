@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Lumina and Lumina V2
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -11,11 +11,17 @@ jobs:
         with: { gradle-version: '8.9' }
       - name: Download Poppins fonts
         run: |
-          mkdir -p app/src/main/res/font
-          for w in Regular SemiBold Bold; do
-            curl -sfL "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$w.ttf" -o "app/src/main/res/font/poppins_${w,,}.ttf"
+          for module in app app-v2; do
+            mkdir -p "$module/src/main/res/font"
+            for w in Regular SemiBold Bold; do
+              curl -sfL "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$w.ttf" -o "$module/src/main/res/font/poppins_${w,,}.ttf"
+            done
           done
-      - name: Run unit tests and build APK
-        run: gradle testDebugUnitTest assembleDebug
+      - name: Run unit tests and build both APKs
+        run: gradle testDebugUnitTest assembleDebug :app-v2:testDebugUnitTest :app-v2:assembleDebug
       - uses: actions/upload-artifact@v4
-        with: { name: lumina-apk, path: app/build/outputs/apk/debug/*.apk }
+        with:
+          name: lumina-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app-v2/build/outputs/apk/debug/*.apk
