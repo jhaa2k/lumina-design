@@ -65,7 +65,8 @@ private fun fileName(ctx: Context, uri: Uri): String = runCatching {
 private fun savePlaybackCheckpoint(ctx: Context, uri: Uri, title: String, positionMs: Long, durationMs: Long, seekable: Boolean, synchronous: Boolean = false) {
     if (ctx.opt("Private mode") == "On" || !seekable) return
     val resumeStore = PlaybackResumeStore(ctx)
-    val saved = resumeStore.save(uri.toString(), positionMs, durationMs, synchronous)
+    val thresholdMs = (ctx.opt("Resume threshold").substringBefore(" ").toLongOrNull() ?: 0L) * 1000L
+    val saved = resumeStore.save(uri.toString(), positionMs, durationMs, thresholdMs, synchronous)
     val duration = durationMs.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
     val recentLimit = ctx.opt("Maximum recent videos").toIntOrNull()?.coerceAtLeast(1) ?: 20
     val prefs = ctx.history()
