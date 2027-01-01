@@ -109,7 +109,10 @@ private fun orientation(name: String) = when (name) {
     // is more reliable than seeking before prepare(), especially for content:// videos.
     val positionStore = remember { PositionStore(ctx) }
     val resumePosition = remember(uri) {
-        if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") positionStore.load(uri.toString()) else 0L
+        if (ctx.opt("Resume playback") == "On" && ctx.opt("Private mode") != "On") {
+            // Read both the dedicated V2 store and the history checkpoint as a recovery path.
+            maxOf(positionStore.load(uri.toString()), prefs.getLong(uri.toString(), 0L)).coerceAtLeast(0L)
+        } else 0L
     }
     val defaultSpeed = remember {
         ctx.opt("Default speed").toFloatOrNull()?.takeIf { it.isFinite() && it in 0.25f..2f } ?: 1f
@@ -138,15 +141,12 @@ private fun orientation(name: String) = when (name) {
             setPlaybackSpeed(speed)
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             prepare()
-            if (startPlaybackAutomatically && resumePosition <= 0L) play()
+            // ExoPlayer applies startPositionMs as part of the media item. Do not gate
+            // playback on a second asynchronous seek/state machine.
+            if (startPlaybackAutomatically) play()
         }
     }
     var audioEffects by remember { mutableStateOf<AudioEffectsController?>(null) }
-    var playbackStarted by remember(uri) {
-        mutableStateOf(exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_ENDED)
-    }
-    var resumePositionApplied by remember(uri) { mutableStateOf(resumePosition <= 0L) }
-    var resumeSeekRequested by remember(uri) { mutableStateOf(false) }
     var pos by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(C.TIME_UNSET) }
     var playing by remember { mutableStateOf(true) }
@@ -179,7 +179,7 @@ private fun orientation(name: String) = when (name) {
         bars.hide(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = orientation(ctx.opt("Orientation"))
         fun save(synchronous: Boolean = false) {
-            if (!playbackStarted || exo.currentMediaItem == null || !resumePositionApplied || !exo.isCurrentMediaItemSeekable) return
+            if (exo.currentMediaItem == null || exo.playbackState != Player.STATE_READY || !exo.isCurrentMediaItemSeekable) return
             savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, true, synchronous)
         }
         if (notifyPlayback) PlaybackNotificationService.attach(ctx, exo, title)
@@ -193,9 +193,9 @@ private fun orientation(name: String) = when (name) {
                     positionStore.clear(uri.toString(), synchronous = true)
                     ctx.history().edit().putLong(uri.toString(), 0L).putLong("last_position", 0L).apply()
                 }
-                if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) playbackStarted = true
-                if (playbackState == Player.STATE_READY && resumePositionApplied && resumePosition > 0L) {
-                    android.util.Log.i("Lumina", "Resume checkpoint restored at " + exo.currentPosition + " ms for " + uri)
+                if (playbackState == Player.STATE_READY && resumePosition > 0L) {
+                    android.util.Log.i("LuminaV2", "Media item prepared with resume start position " + resumePosition + " ms for " + uri)
+                    hud = "Resume from " + time(resumePosition)
                 }
                 if (notifyPlayback) PlaybackNotificationService.refresh(ctx, exo, title)
             }
@@ -234,54 +234,19 @@ private fun orientation(name: String) = when (name) {
         if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 702)
         }
-        var checkpoint = 0
-        var resumeWaitMs = 0
+        // Checkpoint every second while READY. Pause, app background and player disposal
+        // are also saved synchronously by the lifecycle/player listeners above.
         while (true) {
-            if (!resumePositionApplied && exo.playbackState == Player.STATE_READY) {
-                if (exo.isCurrentMediaItemSeekable) {
-                    val actualDuration = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: C.TIME_UNSET
-                    val target = positionStore.resolve(uri.toString(), resumePosition, actualDuration, true)
-                    if (resumePosition > 0L && target == 0L) {
-                        positionStore.clear(uri.toString())
-                        ctx.history().edit().putLong(uri.toString(), 0L).putLong("last_position", 0L).apply()
-                    }
-                    val distance = kotlin.math.abs(exo.currentPosition - target)
-                    if (!resumeSeekRequested) {
-                        if (distance <= 1000L) {
-                            resumePositionApplied = true
-                            if (target > 0L) hud = "Resume from " + time(target)
-                            android.util.Log.i("Lumina", "Resume position already active at " + exo.currentPosition + " ms for " + uri)
-                            if (startPlaybackAutomatically) exo.play()
-                        } else {
-                            // Do not allow pause/stop callbacks to save the initial zero position
-                            // while ExoPlayer is still processing this asynchronous seek.
-                            resumeSeekRequested = true
-                            exo.seekTo(target)
-                        }
-                    } else if (distance <= 1500L) {
-                        resumePositionApplied = true
-                        hud = "Resume from " + time(target)
-                        android.util.Log.i("Lumina", "Resume seek completed at " + exo.currentPosition + " ms for " + uri)
-                        if (startPlaybackAutomatically) exo.play()
-                    }
-                } else if (resumeWaitMs >= 12000) {
-                    android.util.Log.w("Lumina", "Resume not supported by this video source: " + uri)
-                    hud = "This video does not support resume seeking"
-                    resumePositionApplied = true
-                    if (startPlaybackAutomatically) exo.play()
-                }
+            if (audioEffects == null && exo.audioSessionId > 0) {
+                audioEffects = runCatching { AudioEffectsController(ctx, exo.audioSessionId).also { it.apply() } }.getOrNull()
             }
-            if (audioEffects == null && exo.audioSessionId > 0) audioEffects = runCatching { AudioEffectsController(ctx, exo.audioSessionId).also { it.apply() } }.getOrNull()
             pos = exo.currentPosition
             durationMs = exo.duration
             playing = exo.playWhenReady
-            if (++checkpoint % 20 == 0 && playbackStarted &&
-                exo.playbackState == Player.STATE_READY && exo.isCurrentMediaItemSeekable && resumePositionApplied
-            ) {
+            if (exo.playbackState == Player.STATE_READY && exo.isCurrentMediaItemSeekable) {
                 savePlaybackCheckpoint(ctx, uri, title, exo.currentPosition, exo.duration, true)
             }
-            delay(250)
-            if (!resumePositionApplied) resumeWaitMs += 250
+            delay(1000)
         }
     }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
